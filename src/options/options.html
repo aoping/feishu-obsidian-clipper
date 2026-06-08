@@ -14,6 +14,27 @@
     </header>
 
     <section class="panel">
+      <h2>飞书 OpenAPI 接入</h2>
+      <p class="sub" style="margin:0 0 10px">通过飞书开放平台 <code>docx/v1/documents/.../blocks</code> 获取文档全文（替代 DOM 抓取，更稳定可靠）。</p>
+      <label class="lbl">API 网关地址</label>
+      <input id="apiBaseUrl" class="field" placeholder="https://open.feishu.cn/open-apis" />
+      <div class="modes" style="margin-top:12px">
+        <label class="mode"><input type="radio" name="authMode" value="app" /><div><strong>自建应用（推荐）</strong><span>填写 App ID / App Secret，自动换取 tenant_access_token；应用需开通 <code>docx:document:readonly</code> 等读权限，并对目标文档有访问权限</span></div></label>
+        <label class="mode"><input type="radio" name="authMode" value="token" /><div><strong>直接粘贴访问令牌</strong><span>粘贴 tenant_access_token 或 user_access_token（约 2 小时过期，便于快速调试）</span></div></label>
+      </div>
+      <div id="appBox" class="subbox" style="flex-direction:column;align-items:stretch">
+        <label class="lbl">App ID</label>
+        <input id="appId" class="field" placeholder="cli_xxxxxxxx" />
+        <label class="lbl">App Secret</label>
+        <input id="appSecret" class="field" type="password" placeholder="••••••••" />
+      </div>
+      <div id="tokenBox" class="subbox hidden" style="flex-direction:column;align-items:stretch">
+        <label class="lbl">Access Token</label>
+        <input id="accessToken" class="field" type="password" placeholder="t-xxxx / u-xxxx" />
+      </div>
+    </section>
+
+    <section class="panel">
       <h2>保存方式</h2>
       <div class="modes">
         <label class="mode"><input type="radio" name="saveMode" value="fs" /><div><strong>直接写入目录</strong><span>使用 File System Access API 把 .md 与附件直接写入你选择的 Obsidian 仓库文件夹（推荐）</span></div></label>
@@ -42,6 +63,11 @@
         <label class="chk"><input type="checkbox" id="downloadImages" /> 下载图片到附件文件夹</label>
         <input id="attachmentsFolder" class="field small" placeholder="attachments" />
       </div>
+      <label class="lbl">图片嵌入格式</label>
+      <select id="imageLinkStyle" class="field">
+        <option value="wikilink">Obsidian Wiki 链接 ![[name.png]]（推荐，最稳）</option>
+        <option value="markdown">标准 Markdown ![](attachments/name.png)</option>
+      </select>
       <label class="chk"><input type="checkbox" id="overwrite" /> 同名文件直接覆盖（默认自动追加序号）</label>
     </section>
 

@@ -137,21 +137,34 @@ export async function writeNote({
   await w.write(content);
   await w.close();
 
-  let written = 0;
-  if (images && images.length) {
-    const attDir = await resolveDir(handle, joinPath(folder, attachmentsFolder), { create: true });
-    for (const img of images) {
-      if (!img.blob && !img.dataUrl) continue;
-      try {
-        const ih = await attDir.getFileHandle(sanitizeSegment(img.name), { create: true });
-        const iw = await ih.createWritable();
-        await iw.write(img.blob || dataUrlToBlob(img.dataUrl));
-        await iw.close();
-        written++;
-      } catch (e) { /* skip a single bad image */ }
-    }
-  }
+  const written = await writeAttachments({ handle, folder, images, attachmentsFolder });
   return { path: joinPath(folder, name), images: written };
+}
+
+/**
+ * Write ONLY the attachment images into the vault (no note). Used so that the
+ * images land inside the Obsidian directory even in obsidian:// / download save
+ * modes (where the note itself is delivered another way).
+ * @returns {Promise<number>} number of images actually written
+ */
+export async function writeAttachments({
+  handle, folder = '', images = [], attachmentsFolder = 'attachments'
+}) {
+  if (!handle || !images || !images.length) return 0;
+  if (!(await ensurePermission(handle))) throw new Error('未获得 Obsidian 仓库目录的写入权限。');
+  const attDir = await resolveDir(handle, joinPath(folder, attachmentsFolder), { create: true });
+  let written = 0;
+  for (const img of images) {
+    if (!img.blob && !img.dataUrl) continue;
+    try {
+      const ih = await attDir.getFileHandle(sanitizeSegment(img.name), { create: true });
+      const iw = await ih.createWritable();
+      await iw.write(img.blob || dataUrlToBlob(img.dataUrl));
+      await iw.close();
+      written++;
+    } catch (e) { /* skip a single bad image */ }
+  }
+  return written;
 }
 
 function joinPath(a, b) {
@@ -192,6 +205,15 @@ export function downloadMarkdown(filename, content) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+/** Download a single binary file (e.g. an attachment image) to the browser. */
+export function downloadFile(filename, blob) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = sanitizeSegment(filename || 'file');
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 4000);
 }

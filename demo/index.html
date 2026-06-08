@@ -1,162 +1,70 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>飞书剪藏 for Obsidian · 在线演示</title>
+<meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>飞书剪藏 for Obsidian · OpenAPI 演示</title>
 <style>
-  :root{
-    --bg:#0f1024;--accent:#7c5cff;--accent2:#4f46e5;--success:#18b88e;
-    --text:#e8e9f3;--muted:#9aa0b4;--card:rgba(255,255,255,.04);--border:rgba(255,255,255,.09);
-  }
-  *{box-sizing:border-box}
-  body{margin:0;min-height:100vh;color:var(--text);font-family:"Inter",-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
-    background:radial-gradient(140% 100% at 0% 0%,#20224a,var(--bg) 55%) fixed;padding:28px 16px 60px}
-  .wrap{max-width:1180px;margin:0 auto}
-  header.hero{text-align:center;margin-bottom:26px}
-  .logo{font-size:40px;background:linear-gradient(120deg,var(--accent2),var(--accent));-webkit-background-clip:text;background-clip:text;color:transparent}
-  h1{font-size:28px;margin:6px 0}
-  .sub{color:var(--muted);max-width:680px;margin:6px auto 0;line-height:1.6}
-  .badges{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:14px}
-  .badge{font-size:12px;color:#cfd2ea;background:var(--card);border:1px solid var(--border);padding:5px 11px;border-radius:999px}
-  .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:22px}
-  @media(max-width:880px){.grid{grid-template-columns:1fr}}
-  .panel{background:var(--card);border:1px solid var(--border);border-radius:16px;overflow:hidden;backdrop-filter:blur(8px)}
-  .panel-hd{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--border);font-size:13.5px;font-weight:600;color:#d6d8ec}
-  .tag{font-size:11px;color:var(--muted);font-weight:400}
-  /* feishu-like doc */
-  .doc{padding:22px 26px;max-height:560px;overflow:auto;background:#fbfbfd;color:#1f2329}
-  .doc h1{font-size:24px;margin:.2em 0 .6em;color:#1f2329}
-  .doc h2{font-size:19px;margin:1.1em 0 .5em}
-  .doc .p{margin:.5em 0;line-height:1.8}
-  .doc .li{margin:.25em 0;line-height:1.7}
-  .doc .li.indent{margin-left:26px}
-  .doc .quote{border-left:3px solid #bbb;padding:4px 12px;color:#555;margin:.6em 0;background:#f3f4f6}
-  .doc .callout{display:flex;gap:8px;background:#fff7e6;border:1px solid #ffe0a3;border-radius:8px;padding:10px 12px;margin:.7em 0}
-  .doc .code{background:#0d1117;color:#e6edf3;border-radius:8px;padding:12px 14px;font-family:Consolas,monospace;font-size:13px;margin:.7em 0;white-space:pre}
-  .doc table{border-collapse:collapse;margin:.7em 0;width:100%}
-  .doc th,.doc td{border:1px solid #d9dce0;padding:7px 12px;font-size:14px}
-  .doc th{background:#f2f3f5}
-  .doc hr{border:none;border-top:1px solid #e0e0e0;margin:1em 0}
-  .doc img{max-width:100%;border-radius:8px;border:1px solid #eee}
-  .out{padding:18px;max-height:560px;overflow:auto;font-family:"JetBrains Mono",Consolas,monospace;font-size:12.5px;line-height:1.6;white-space:pre-wrap;word-break:break-word;color:#cdd0e3;background:rgba(0,0,0,.22)}
-  .toolbar{display:flex;gap:10px;justify-content:center;margin:22px 0 4px;flex-wrap:wrap}
-  button{padding:11px 20px;border:none;border-radius:11px;background:linear-gradient(120deg,var(--accent2),var(--accent));color:#fff;font-size:14px;font-weight:600;cursor:pointer;box-shadow:0 4px 14px rgba(124,92,255,.35);transition:transform .12s}
-  button:hover{transform:translateY(-1px)}
-  button.ghost{background:transparent;border:1px solid var(--border);box-shadow:none;color:var(--text)}
-  .features{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:34px}
-  @media(max-width:880px){.features{grid-template-columns:1fr 1fr}}
-  .feat{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:16px}
-  .feat .ic{font-size:22px}
-  .feat h3{font-size:14px;margin:8px 0 6px}
-  .feat p{font-size:12.5px;color:var(--muted);line-height:1.6;margin:0}
-  .note{margin-top:30px;color:var(--muted);font-size:12.5px;text-align:center;line-height:1.7}
-</style>
-</head>
-<body>
-<div class="wrap">
-  <header class="hero">
-    <div class="logo">◈</div>
-    <h1>飞书剪藏 for Obsidian</h1>
-    <p class="sub">参考 Obsidian Web Clipper 的交互与能力，将飞书 / Lark 文档的<strong>全部内容</strong>一键转换为 Markdown，并直接写入你的 Obsidian 仓库目录。下面是转换引擎的在线演示。</p>
-    <div class="badges">
-      <span class="badge">Manifest V3 扩展</span>
-      <span class="badge">纯客户端 · 数据不出本地</span>
-      <span class="badge">File System Access 直写仓库</span>
-      <span class="badge">obsidian:// 协议</span>
-      <span class="badge">Frontmatter 模板</span>
-    </div>
-  </header>
-
-  <div class="toolbar">
-    <button id="convert">▶ 转换为 Markdown</button>
-    <button id="copy" class="ghost">复制结果</button>
-  </div>
-
-  <div class="grid">
-    <div class="panel">
-      <div class="panel-hd">模拟飞书文档（输入）<span class="tag">Feishu docx DOM</span></div>
-      <div class="doc" id="doc"></div>
-    </div>
-    <div class="panel">
-      <div class="panel-hd">Obsidian Markdown（输出）<span class="tag">.md + frontmatter</span></div>
-      <pre class="out" id="out">点击「转换为 Markdown」查看结果。</pre>
-    </div>
-  </div>
-
-  <div class="features">
-    <div class="feat"><div class="ic">📄</div><h3>全文抓取</h3><p>自动滚动加载飞书虚拟列表，按区块 id 去重排序，确保超长文档不漏内容。</p></div>
-    <div class="feat"><div class="ic">🧩</div><h3>结构化转换</h3><p>标题/列表/待办/引用/高亮/代码/表格/公式/图片等区块逐一映射为标准 Markdown。</p></div>
-    <div class="feat"><div class="ic">📁</div><h3>直写仓库</h3><p>通过 File System Access API 把 .md 与图片附件直接写入 Obsidian 仓库目录。</p></div>
-    <div class="feat"><div class="ic">⚙️</div><h3>模板与属性</h3><p>支持 {{title}} 等变量、YAML frontmatter、文件夹与命名模板，对齐 Web Clipper。</p></div>
-  </div>
-
-  <p class="note">演示页运行的是扩展中真实的转换引擎（<code>feishu-to-md.js</code> + Turndown）。在真实环境中，内容脚本会注入飞书文档页并自动滚动抓取全文。</p>
+:root{--bg:#0f1024;--accent:#7c5cff;--accent2:#4f46e5;--text:#e8e9f3;--muted:#9aa0b4;--card:rgba(255,255,255,.04);--border:rgba(255,255,255,.09)}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;color:var(--text);font-family:"Inter",-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:radial-gradient(140% 100% at 0% 0%,#20224a,var(--bg) 55%) fixed;padding:28px 16px 60px}
+.wrap{max-width:1180px;margin:0 auto}.hero{text-align:center;margin-bottom:22px}
+.logo{font-size:40px;background:linear-gradient(120deg,var(--accent2),var(--accent));-webkit-background-clip:text;background-clip:text;color:transparent}
+h1{font-size:26px;margin:6px 0}.sub{color:var(--muted);max-width:720px;margin:6px auto 0;line-height:1.6}
+.badges{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:14px}
+.badge{font-size:12px;color:#cfd2ea;background:var(--card);border:1px solid var(--border);padding:5px 11px;border-radius:999px}
+.flow{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:18px 0 6px;color:var(--muted);font-size:12.5px}
+.flow b{color:var(--text)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:18px}@media(max-width:880px){.grid{grid-template-columns:1fr}}
+.panel{background:var(--card);border:1px solid var(--border);border-radius:16px;overflow:hidden;backdrop-filter:blur(8px)}
+.phd{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid var(--border);font-size:13.5px;font-weight:600;color:#d6d8ec}
+.tag{font-size:11px;color:var(--muted);font-weight:400}
+pre{margin:0;max-height:560px;overflow:auto;font-family:"JetBrains Mono",Consolas,monospace;font-size:12px;line-height:1.55;white-space:pre-wrap;word-break:break-word;padding:16px}
+.in{color:#9fd0ff;background:rgba(0,0,0,.28)}.out{color:#cdd0e3;background:rgba(0,0,0,.22)}
+.tb{display:flex;gap:10px;justify-content:center;margin:20px 0 4px}
+button{padding:11px 20px;border:none;border-radius:11px;background:linear-gradient(120deg,var(--accent2),var(--accent));color:#fff;font-size:14px;font-weight:600;cursor:pointer}
+.note{margin-top:26px;color:var(--muted);font-size:12.5px;text-align:center;line-height:1.7}
+</style></head>
+<body><div class="wrap">
+<div class="hero"><div class="logo">◈</div><h1>飞书剪藏 for Obsidian</h1>
+<p class="sub">参考 Obsidian Web Clipper，<b>通过飞书开放平台 OpenAPI</b>（<code>docx/v1/documents/{id}/blocks</code>）获取飞书文档<strong>全部内容</strong>，转换为 Markdown 并写入 Obsidian 仓库目录。下面演示真实的「块 JSON → Markdown」转换引擎。</p>
+<div class="badges"><span class="badge">OpenAPI 取数（非 DOM 抓取）</span><span class="badge">tenant/user token</span><span class="badge">分页拉全文 page_size=500</span><span class="badge">wiki 节点自动解析</span><span class="badge">图片 ![[wikilink]] 内嵌</span><span class="badge">File System Access 直写仓库</span></div>
+<div class="flow"><b>飞书文档</b> → <b>OpenAPI blocks</b> → <b>blocks-to-md</b> → <b>Markdown + frontmatter</b> → <b>Obsidian 仓库</b></div></div>
+<div class="tb"><button id="run">▶ 运行转换</button></div>
+<div class="grid">
+<div class="panel"><div class="phd">OpenAPI 返回的块 JSON（输入）<span class="tag">/docx/v1/.../blocks</span></div><pre id="in" class="in"></pre></div>
+<div class="panel"><div class="phd">Obsidian Markdown（输出）<span class="tag">.md + frontmatter</span></div><pre id="out" class="out"></pre></div>
 </div>
-
-<!-- real conversion engine from the extension -->
-<script src="turndown.js"></script>
-<script src="turndown-plugin-gfm.js"></script>
-<script src="feishu-to-md.js"></script>
+<p class="note">页面运行的是扩展中真实的转换引擎 <code>blocks-to-md.js</code>。真实环境下由后台 Service Worker 调用飞书 OpenAPI 鉴权取数，无需依赖前端 DOM。</p>
+</div>
+<script src="blocks-to-md.js"></script>
 <script>
-document.getElementById('doc').innerHTML = `
-<div class="docx-page-block-children" data-page-id="demo">
-  <div class="block docx-heading heading-1" data-record-id="r1" role="heading" aria-level="1"><h1 class="text-block">产品需求文档：玩法平台 V2</h1></div>
-  <div class="block text" data-record-id="p1"><div class="p text-block">本方案介绍 <b>玩法平台</b> 的 <i>第二版</i> 架构，核心目标是<code>降低接入成本</code>，详见 <a href="https://example.com/spec">设计稿</a>。</div></div>
-  <div class="block text" data-record-id="p2"><div class="p text-block">命中率公式：P = <span class="equation" data-equation="\\frac{hit}{total}">hit/total</span>。</div></div>
-  <div class="block docx-heading heading-2" data-record-id="r2" role="heading" aria-level="2"><h2 class="text-block">关键特性</h2></div>
-  <div class="block list-item bullet" data-record-id="b1" data-indent="0"><div class="li list-content">统一的 <b>玩法 SDK</b></div></div>
-  <div class="block list-item bullet" data-record-id="b2" data-indent="1"><div class="li indent list-content">支持热更新</div></div>
-  <div class="block list-item bullet" data-record-id="b3" data-indent="1"><div class="li indent list-content">支持多端复用</div></div>
-  <div class="block list-item bullet" data-record-id="b4" data-indent="0"><div class="li list-content">可视化编排后台</div></div>
-  <div class="block todo" data-record-id="t1" data-indent="0"><span class="checkbox checkbox-checked"></span><div class="li text-block">完成技术选型</div></div>
-  <div class="block todo" data-record-id="t2" data-indent="0"><span class="checkbox"></span><div class="li text-block">编写接入文档</div></div>
-  <div class="block quote quote-container" data-record-id="q1"><div class="quote text-block">「让接入一个玩法像引入一个组件一样简单。」</div></div>
-  <div class="block callout docx-callout" data-record-id="c1"><span class="callout-emoji">⚠️</span><div class="callout callout-content">注意：V2 与 V1 的事件协议不兼容，需要迁移。</div></div>
-  <div class="block docx-heading heading-2" data-record-id="r3" role="heading" aria-level="2"><h2 class="text-block">示例代码</h2></div>
-  <div class="block code-block docx-code" data-record-id="code1" data-language="typescript">
-    <div class="code-line code">import { createGame } from '@play/sdk';</div>
-    <div class="code-line code">const game = createGame({ id: 'demo' });</div>
-    <div class="code-line code">game.start();</div>
-  </div>
-  <div class="block divider docx-divider" data-record-id="d1"><hr/></div>
-  <div class="block docx-heading heading-2" data-record-id="r4" role="heading" aria-level="2"><h2 class="text-block">里程碑</h2></div>
-  <div class="block table-block docx-table" data-record-id="tb1">
-    <table>
-      <tr><th>阶段</th><th>目标</th><th>负责人</th></tr>
-      <tr><td>M1</td><td>SDK 内核</td><td>敖平</td></tr>
-      <tr><td>M2</td><td>编排后台</td><td>敖平</td></tr>
-    </table>
-  </div>
-  <div class="block equation-block formula-block" data-record-id="eq1" data-equation="QPS = \\frac{requests}{seconds}"></div>
-</div>`;
-
+var tr=function(c,s){return {text_run:{content:c,text_element_style:s||{}}}};
+var items=[
+{block_id:'page',block_type:1,children:['h1','p1','h2','b1','o1','o2','t1','t2','cal','code','img','tbl']},
+{block_id:'h1',block_type:3,heading1:{elements:[tr('玩法平台 V2 需求文档')]}},
+{block_id:'p1',block_type:2,text:{elements:[tr('核心目标：'),tr('降低接入成本',{bold:true}),tr('，详见 '),tr('设计稿',{link:{url:'https%3A%2F%2Fexample.com'}}),tr('，命中率 '),{equation:{content:'P=hit/total'}},tr('。')]}},
+{block_id:'h2',block_type:4,heading2:{elements:[tr('关键特性')]}},
+{block_id:'b1',block_type:12,bullet:{elements:[tr('统一 '),tr('玩法 SDK',{bold:true})]},children:['b1a']},
+{block_id:'b1a',parent_id:'b1',block_type:12,bullet:{elements:[tr('支持热更新')]}},
+{block_id:'o1',block_type:13,ordered:{elements:[tr('技术选型')]}},
+{block_id:'o2',block_type:13,ordered:{elements:[tr('编排后台')]}},
+{block_id:'t1',block_type:17,todo:{elements:[tr('完成内核')],style:{done:true}}},
+{block_id:'t2',block_type:17,todo:{elements:[tr('编写文档')],style:{done:false}}},
+{block_id:'cal',block_type:19,callout:{emoji_id:'warning'},children:['cal1']},
+{block_id:'cal1',parent_id:'cal',block_type:2,text:{elements:[tr('注意：V2 与 V1 协议不兼容。')]}},
+{block_id:'code',block_type:14,code:{style:{language:65},elements:[tr("import { createGame } from '@play/sdk';\ngame.start();")]}},
+{block_id:'img',block_type:27,image:{token:'boxcnDEMO12345678',width:800,height:480}},
+{block_id:'tbl',block_type:31,table:{property:{row_size:2,column_size:2},cells:['c00','c01','c10','c11']}},
+{block_id:'c00',parent_id:'tbl',block_type:32,children:['c00t']},{block_id:'c00t',parent_id:'c00',block_type:2,text:{elements:[tr('阶段')]}},
+{block_id:'c01',parent_id:'tbl',block_type:32,children:['c01t']},{block_id:'c01t',parent_id:'c01',block_type:2,text:{elements:[tr('目标')]}},
+{block_id:'c10',parent_id:'tbl',block_type:32,children:['c10t']},{block_id:'c10t',parent_id:'c10',block_type:2,text:{elements:[tr('M1')]}},
+{block_id:'c11',parent_id:'tbl',block_type:32,children:['c11t']},{block_id:'c11t',parent_id:'c11',block_type:2,text:{elements:[tr('SDK 内核')]}}
+];
 function run(){
-  var sel = window.FeishuMD.FEISHU.blockSelector;
-  var blocks = Array.prototype.filter.call(
-    document.querySelectorAll('#doc ' + sel.split(',').join(', #doc ')),
-    function(el){ return !el.parentElement || !el.parentElement.closest(sel); }
-  );
-  var md = window.FeishuMD.documentToMarkdown(blocks, {});
-  var front = [
-    '---',
-    'title: 产品需求文档：玩法平台 V2',
-    'source: https://feishu.cn/docx/demo',
-    'author: 敖平',
-    'doc_type: docx',
-    'tags:',
-    '  - feishu/clipping',
-    '---',
-    '', ''
-  ].join('\n');
-  document.getElementById('out').textContent = front + md;
+  document.getElementById('in').textContent=JSON.stringify(items.slice(0,6),null,1)+'\n... (共 '+items.length+' 个块)';
+  var r=window.BlocksMD.blocksToMarkdown(items,{attachmentsFolder:'attachments'});
+  var front=['---','title: 玩法平台 V2 需求文档','source: https://feishu.cn/docx/demo','doc_type: docx','tags:','  - feishu/clipping','---','',''].join('\n');
+  document.getElementById('out').textContent=front+r.markdown;
 }
-document.getElementById('convert').onclick = run;
-document.getElementById('copy').onclick = function(){
-  navigator.clipboard.writeText(document.getElementById('out').textContent);
-  this.textContent = '已复制 ✓'; var b=this; setTimeout(function(){b.textContent='复制结果';},1500);
-};
-run();
+document.getElementById('run').onclick=run;run();
 </script>
-</body>
-</html>
+</body></html>

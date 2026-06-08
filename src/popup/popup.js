@@ -1,7 +1,7 @@
-/* popup.js — orchestrates clipping & saving */
+/* popup.js — drives clipping via background OpenAPI + saving to Obsidian */
 import {
-  fsSupported, pickVault, getVaultHandle, ensurePermission, writeNote,
-  buildObsidianUri, openObsidian, downloadMarkdown, dataUrlToBlob
+  fsSupported, pickVault, getVaultHandle, ensurePermission, writeNote, writeAttachments,
+  buildObsidianUri, openObsidian, downloadMarkdown, downloadFile
 } from '../lib/vault.js';
 import { getSettings, saveSettings, buildNote } from '../lib/template.js';
 
@@ -17,28 +17,20 @@ const el = {
   openSettings: $('openSettings'), toast: $('toast')
 };
 
-let settings;
-let activeTab;
-let clipResult = null;   // { meta, markdown, images, blockCount }
-let vaultHandle = null;
+let settings, activeTab, clipResult = null, vaultHandle = null;
 
 init();
 
 async function init() {
   settings = await getSettings();
-  // hydrate fields
   el.dlImages.checked = settings.downloadImages;
   el.tags.value = (settings.properties.find((p) => /^tags?$/i.test(p.key)) || {}).value || '';
   setMode(fsSupported ? settings.saveMode : (settings.saveMode === 'fs' ? 'download' : settings.saveMode));
   el.vaultInput.value = settings.vaultName || '';
-
-  // vault handle (fs mode)
   vaultHandle = await getVaultHandle().catch(() => null);
   renderVault();
-
-  activeTab = await getActiveTab();
+  [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
   await detectDoc();
-
   bindEvents();
 }
 
@@ -51,9 +43,9 @@ function bindEvents() {
   document.querySelectorAll('input[name="saveMode"]').forEach((r) => {
     r.onchange = () => { setMode(r.value); persistPartial(); };
   });
-  [el.filename, el.folder, el.tags, el.vaultInput].forEach((i) =>
-    i.addEventListener('change', persistPartial));
+  [el.filename, el.folder, el.tags, el.vaultInput].forEach((i) => i.addEventListener('change', persistPartial));
   el.dlImages.addEventListener('change', persistPartial);
+  ['filename', 'folder', 'tags'].forEach((id) => $(id).addEventListener('input', () => clipResult && renderPreview()));
 }
 
 function setMode(mode) {
@@ -66,127 +58,68 @@ function setMode(mode) {
 async function persistPartial() {
   settings.downloadImages = el.dlImages.checked;
   settings.vaultName = el.vaultInput.value.trim();
-  // keep tags in properties
   const tagProp = settings.properties.find((p) => /^tags?$/i.test(p.key));
   if (tagProp) tagProp.value = el.tags.value;
   await saveSettings(settings);
 }
 
-/* ----------------------------- vault ----------------------------- */
+/* vault */
 async function onPickVault() {
-  try {
-    vaultHandle = await pickVault();
-    renderVault();
-    toast('已连接 Obsidian 仓库目录：' + vaultHandle.name, 'ok');
-  } catch (e) {
-    if (e && e.name === 'AbortError') return;
-    toast('选择目录失败：' + (e.message || e), 'err');
-  }
+  try { vaultHandle = await pickVault(); renderVault(); toast('已连接仓库目录：' + vaultHandle.name, 'ok'); }
+  catch (e) { if (e && e.name !== 'AbortError') toast('选择目录失败：' + (e.message || e), 'err'); }
 }
-
 function renderVault() {
-  if (!fsSupported) {
-    el.pickVault.disabled = true;
-    el.vaultName.textContent = '浏览器不支持直接写入，请用 obsidian:// 或下载';
-    return;
-  }
+  if (!fsSupported) { el.pickVault.disabled = true; el.vaultName.textContent = '浏览器不支持直接写入'; return; }
   el.vaultName.textContent = vaultHandle ? '📁 ' + vaultHandle.name : '未连接仓库目录';
   el.pickVault.textContent = vaultHandle ? '更换' : '选择仓库目录';
 }
 
-/* ----------------------------- detect ----------------------------- */
-async function getActiveTab() {
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  return tab;
-}
-
-async function sendToTab(action, payload) {
-  try {
-    return await chrome.tabs.sendMessage(activeTab.id, { action, ...payload });
-  } catch (e) {
-    // content script not present (SPA / late load) -> inject then retry once
-    await injectContentScripts();
-    return await chrome.tabs.sendMessage(activeTab.id, { action, ...payload });
-  }
-}
-
-async function injectContentScripts() {
-  await chrome.scripting.executeScript({
-    target: { tabId: activeTab.id },
-    files: [
-      'src/lib/turndown.js', 'src/lib/turndown-plugin-gfm.js',
-      'src/content/feishu-to-md.js', 'src/content/extractor.js'
-    ]
-  });
-}
-
+/* detect */
 async function detectDoc() {
-  if (!activeTab || !/^https?:/.test(activeTab.url || '')) {
-    return setStatus('bad', '请在飞书 / Lark 文档页面使用本插件');
-  }
-  try {
-    const res = await sendToTab('ping');
-    if (res && res.isDoc) {
-      setStatus('ok', `已识别文档：${res.title || ''}（${res.docType}）`);
-      if (!el.filename.value) el.filename.value = settings.filenameTemplate;
-      if (!el.folder.value) el.folder.value = settings.folder;
-      el.clipBtn.disabled = false;
-    } else {
-      setStatus('bad', '当前页面不是飞书文档（docx / wiki / doc）');
-    }
-  } catch (e) {
-    setStatus('bad', '无法连接页面，请刷新文档页后重试');
+  if (!activeTab || !/^https?:/.test(activeTab.url || '')) return setStatus('bad', '请在飞书 / Lark 文档页面使用');
+  const res = await chrome.runtime.sendMessage({ action: 'detect', url: activeTab.url }).catch(() => null);
+  if (res && res.ok && res.parsed) {
+    setStatus('ok', `已识别飞书文档（${res.parsed.type}）· 将通过 OpenAPI 获取全文`);
+    if (!el.filename.value) el.filename.value = settings.filenameTemplate;
+    if (!el.folder.value) el.folder.value = settings.folder;
+    el.clipBtn.disabled = false;
+  } else {
+    setStatus('bad', '当前页面不是飞书文档（docx / wiki / doc）');
   }
 }
+function setStatus(kind, text) { el.statusDot.className = 'dot ' + (kind || ''); el.statusText.textContent = text; }
 
-function setStatus(kind, text) {
-  el.statusDot.className = 'dot ' + (kind || '');
-  el.statusText.textContent = text;
-}
-
-/* ----------------------------- clip ----------------------------- */
+/* clip via OpenAPI (background) */
 async function onClip() {
   el.clipBtn.disabled = true;
   el.progress.classList.remove('hidden');
-  setProgress(0, '准备抓取…');
-  const progressListener = (m) => {
-    if (m && m.action === 'clipProgress') setProgress(m.pct || 0, `已捕获 ${m.count} 个区块 (${m.pct||0}%)`);
-  };
-  chrome.runtime.onMessage.addListener(progressListener);
-
+  let p = 8; setProgress(p, '正在通过飞书 OpenAPI 获取文档…');
+  const timer = setInterval(() => { p = Math.min(90, p + 6); setProgress(p, '正在获取并转换…'); }, 400);
   try {
-    const res = await sendToTab('clip', {
-      options: {
-        downloadImages: el.dlImages.checked,
-        attachmentsFolder: settings.attachmentsFolder
-      }
+    const res = await chrome.runtime.sendMessage({
+      action: 'clip', url: activeTab.url,
+      options: { downloadImages: el.dlImages.checked, attachmentsFolder: settings.attachmentsFolder, imageLinkStyle: settings.imageLinkStyle }
     });
-    if (!res || !res.ok) throw new Error(res ? res.error : '抓取失败');
+    if (!res || !res.ok) throw new Error(res ? res.error : '获取失败');
     clipResult = res.data;
-    // apply fields into meta-derived defaults if user left blank
     renderPreview();
-    setProgress(100, `完成：${clipResult.blockCount} 个区块`);
+    setProgress(100, `完成：${clipResult.blockCount} 个块 · ${clipResult.imageCount} 图`);
     el.saveBtn.classList.remove('hidden');
     el.copyBtn.classList.remove('hidden');
-    el.clipBtn.textContent = '重新抓取';
-    toast('抓取完成，可预览后保存', 'ok');
+    el.clipBtn.textContent = '重新获取';
+    toast('已通过 OpenAPI 获取文档，可预览后保存', 'ok');
   } catch (e) {
-    toast('抓取失败：' + (e.message || e), 'err');
+    toast('获取失败：' + (e.message || e), 'err');
     setProgress(0, '');
   } finally {
-    chrome.runtime.onMessage.removeListener(progressListener);
+    clearInterval(timer);
     el.clipBtn.disabled = false;
     setTimeout(() => el.progress.classList.add('hidden'), 1200);
   }
 }
-
-function setProgress(pct, text) {
-  el.progressBar.style.width = Math.max(2, pct) + '%';
-  el.progressText.textContent = text || '';
-}
+function setProgress(pct, text) { el.progressBar.style.width = Math.max(2, pct) + '%'; el.progressText.textContent = text || ''; }
 
 function currentSettings() {
-  // merge live UI field values into a settings snapshot for this save
   const s = JSON.parse(JSON.stringify(settings));
   s.filenameTemplate = el.filename.value || '{{title}}';
   s.folder = el.folder.value || '';
@@ -195,69 +128,54 @@ function currentSettings() {
   if (tagProp) tagProp.value = el.tags.value;
   return s;
 }
-
 function renderPreview() {
   if (!clipResult) return;
   const note = buildNote(currentSettings(), clipResult.meta, clipResult.markdown);
   el.preview.textContent = note.content.slice(0, 6000);
-  el.blockCount.textContent = `${clipResult.blockCount} 区块 · ${clipResult.images.length} 图片`;
+  el.blockCount.textContent = `${clipResult.blockCount} 块 · ${clipResult.imageCount} 图`;
 }
 
-/* ----------------------------- save ----------------------------- */
+/* save */
+function base64ToBlob(b64, type) {
+  const bin = atob(b64); const arr = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+  return new Blob([arr], { type: type || 'application/octet-stream' });
+}
+
 async function onSave() {
   if (!clipResult) return;
   el.saveBtn.disabled = true;
   const s = currentSettings();
   const note = buildNote(s, clipResult.meta, clipResult.markdown);
-
+  const imageBlobs = (clipResult.images || []).map((im) => ({ name: im.name, blob: base64ToBlob(im.base64, im.contentType) }));
   try {
-    // resolve images (fetch in page context to carry auth) for fs mode
-    let images = [];
-    if (s.downloadImages && clipResult.images.length && s.saveMode === 'fs') {
-      setProgress(10, '下载图片…'); el.progress.classList.remove('hidden');
-      images = await resolveImages(clipResult.images);
-    }
-
     if (s.saveMode === 'fs') {
       if (!vaultHandle) throw new Error('请先选择 Obsidian 仓库目录');
       if (!(await ensurePermission(vaultHandle))) throw new Error('未授予目录写入权限');
       const r = await writeNote({
         handle: vaultHandle, folder: note.folder, filename: note.filename,
-        content: note.content, overwrite: s.overwrite,
-        images, attachmentsFolder: s.attachmentsFolder
+        content: note.content, overwrite: s.overwrite, images: imageBlobs, attachmentsFolder: s.attachmentsFolder
       });
-      toast(`✅ 已保存到 ${vaultHandle.name}/${r.path}` + (r.images ? `（含 ${r.images} 张图片）` : ''), 'ok');
+      toast(`✅ 已保存到 ${vaultHandle.name}/${r.path}` + (r.images ? `（含 ${r.images} 图）` : ''), 'ok');
     } else if (s.saveMode === 'uri') {
       const vault = el.vaultInput.value.trim();
       if (!vault) throw new Error('请填写 Obsidian 仓库名称');
-      const uri = buildObsidianUri({
-        vault, file: note.filename, folder: note.folder,
-        content: note.content, overwrite: s.overwrite
-      });
-      openObsidian(uri);
-      toast('已通过 obsidian:// 发送到 Obsidian', 'ok');
+      // 把图片也写入 Obsidian 目录（若已授权仓库目录），保证 obsidian:// 笔记内的图片能渲染
+      let imgN = 0;
+      if (imageBlobs.length && vaultHandle && (await ensurePermission(vaultHandle).catch(() => false))) {
+        imgN = await writeAttachments({ handle: vaultHandle, folder: note.folder, images: imageBlobs, attachmentsFolder: s.attachmentsFolder });
+      }
+      openObsidian(buildObsidianUri({ vault, file: note.filename, folder: note.folder, content: note.content, overwrite: s.overwrite }));
+      toast('已通过 obsidian:// 发送到 Obsidian' + (imgN ? `（已写入 ${imgN} 图到附件目录）` : (imageBlobs.length ? '（提示：连接仓库目录后图片可一并写入）' : '')), 'ok');
     } else {
+      // download mode：md + 逐张图片一起下载，便于放进 Obsidian 目录
       downloadMarkdown((note.folder ? note.folder.replace(/\//g, '_') + '_' : '') + note.filename, note.content);
-      toast('已下载 Markdown 文件', 'ok');
+      imageBlobs.forEach((im) => downloadFile(im.name, im.blob));
+      toast(`已下载 Markdown` + (imageBlobs.length ? ` 及 ${imageBlobs.length} 张图片` : ''), 'ok');
     }
   } catch (e) {
     toast('保存失败：' + (e.message || e), 'err');
-  } finally {
-    el.saveBtn.disabled = false;
-    el.progress.classList.add('hidden');
-  }
-}
-
-async function resolveImages(list) {
-  const out = [];
-  for (let i = 0; i < list.length; i++) {
-    setProgress(10 + Math.round((i / list.length) * 60), `下载图片 ${i + 1}/${list.length}`);
-    try {
-      const r = await sendToTab('fetchImage', { src: list[i].src });
-      if (r && r.dataUrl) out.push({ name: list[i].name, blob: dataUrlToBlob(r.dataUrl) });
-    } catch (e) { /* skip */ }
-  }
-  return out;
+  } finally { el.saveBtn.disabled = false; }
 }
 
 async function onCopy() {
@@ -267,15 +185,8 @@ async function onCopy() {
   toast('已复制 Markdown 到剪贴板', 'ok');
 }
 
-/* ----------------------------- toast ----------------------------- */
 let toastTimer;
 function toast(msg, kind) {
-  el.toast.textContent = msg;
-  el.toast.className = 'toast ' + (kind || '');
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.toast.classList.add('hidden'), 3200);
+  el.toast.textContent = msg; el.toast.className = 'toast ' + (kind || '');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.toast.classList.add('hidden'), 3400);
 }
-
-// live preview when editing fields after a clip
-['filename', 'folder', 'tags'].forEach((id) =>
-  $(id).addEventListener('input', () => clipResult && renderPreview()));

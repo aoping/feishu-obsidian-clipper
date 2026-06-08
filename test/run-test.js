@@ -1,73 +1,90 @@
 /*
- * run-test.js — validates the conversion pipeline (feishu-to-md.js) in Node
- * using jsdom to provide a DOM. Loads the *browser* builds of Turndown so we
- * test exactly the code that ships in the extension.
+ * run-test.js — validates blocks-to-md.js against a realistic sample of the
+ * official Feishu docx blocks API response (GET /docx/v1/documents/{id}/blocks).
+ * Pure JSON -> Markdown, no DOM / no jsdom required.
  */
-const fs = require('fs');
-const path = require('path');
-const { JSDOM } = require('jsdom');
+const { blocksToMarkdown } = require('../src/lib/blocks-to-md.js');
 
-const ROOT = path.resolve(__dirname, '..');
-const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
+const tr = (content, style) => ({ text_run: { content, text_element_style: style || {} } });
 
-// runScripts:'dangerously' executes injected scripts in the jsdom realm, where
-// `document` is a real global (required by Turndown's HTML parser).
-const dom = new JSDOM('<!DOCTYPE html><html><body></body></html>', { runScripts: 'dangerously' });
-const { window } = dom;
+// A faithful subset of a real /blocks response (flat list, tree via children[]).
+const items = [
+  { block_id: 'page', block_type: 1, children: ['h1', 'p1', 'p2', 'h2', 'b1', 'b2', 'b3', 'o1', 'o2', 't1', 't2', 'qc', 'cal', 'code', 'div', 'img', 'tbl', 'eq'] },
 
-function inject(p) {
-  const s = window.document.createElement('script');
-  s.textContent = read(p);
-  window.document.body.appendChild(s);
-}
-inject('src/lib/turndown.js');
-inject('src/lib/turndown-plugin-gfm.js');
-inject('src/content/feishu-to-md.js');
+  { block_id: 'h1', parent_id: 'page', block_type: 3, heading1: { elements: [tr('飞书剪藏测试文档')] } },
 
-const FeishuMD = window.FeishuMD;
-if (!FeishuMD) throw new Error('FeishuMD failed to load');
+  { block_id: 'p1', parent_id: 'page', block_type: 2, text: { elements: [
+    tr('包含 '), tr('加粗', { bold: true }), tr('、'), tr('斜体', { italic: true }), tr('、'),
+    tr('行内码', { inline_code: true }), tr(' 和 '), tr('链接', { link: { url: 'https%3A%2F%2Fexample.com' } }), tr('。')
+  ] } },
 
-// Build the block list from the fixture.
-const container = window.document.createElement('div');
-container.innerHTML = read('test/fixture.html');
-window.document.body.appendChild(container);
-const sel = FeishuMD.FEISHU.blockSelector;
-const blocks = Array.from(window.document.querySelectorAll(sel)).filter(
-  (el) => !el.parentElement || !el.parentElement.closest(sel)
-);
+  { block_id: 'p2', parent_id: 'page', block_type: 2, text: { elements: [
+    tr('行内公式 E = '), { equation: { content: 'mc^2' } }, tr('。')
+  ] } },
 
-const md = FeishuMD.documentToMarkdown(blocks, { downloadImages: false });
+  { block_id: 'h2', parent_id: 'page', block_type: 4, heading2: { elements: [tr('列表')] } },
+
+  { block_id: 'b1', parent_id: 'page', block_type: 12, bullet: { elements: [tr('第一项 '), tr('重点', { bold: true })] }, children: ['b1a'] },
+  { block_id: 'b1a', parent_id: 'b1', block_type: 12, bullet: { elements: [tr('嵌套子项')] } },
+  { block_id: 'b2', parent_id: 'page', block_type: 12, bullet: { elements: [tr('第二项')] } },
+  { block_id: 'b3', parent_id: 'page', block_type: 12, bullet: { elements: [tr('第三项')] } },
+
+  { block_id: 'o1', parent_id: 'page', block_type: 13, ordered: { elements: [tr('步骤一')] } },
+  { block_id: 'o2', parent_id: 'page', block_type: 13, ordered: { elements: [tr('步骤二')] } },
+
+  { block_id: 't1', parent_id: 'page', block_type: 17, todo: { elements: [tr('未完成')], style: { done: false } } },
+  { block_id: 't2', parent_id: 'page', block_type: 17, todo: { elements: [tr('已完成')], style: { done: true } } },
+
+  { block_id: 'qc', parent_id: 'page', block_type: 34, children: ['qc1'] },
+  { block_id: 'qc1', parent_id: 'qc', block_type: 2, text: { elements: [tr('这是一段引用。')] } },
+
+  { block_id: 'cal', parent_id: 'page', block_type: 19, callout: { emoji_id: 'warning' }, children: ['cal1'] },
+  { block_id: 'cal1', parent_id: 'cal', block_type: 2, text: { elements: [tr('注意：高亮提示。')] } },
+
+  { block_id: 'code', parent_id: 'page', block_type: 14, code: { style: { language: 22 }, elements: [tr('func hi() string {\n  return "hello"\n}')] } },
+
+  { block_id: 'div', parent_id: 'page', block_type: 22, divider: {} },
+
+  { block_id: 'img', parent_id: 'page', block_type: 27, image: { token: 'boxcnIMGTOKEN1234567', width: 800, height: 600 } },
+
+  { block_id: 'tbl', parent_id: 'page', block_type: 31, table: { property: { row_size: 2, column_size: 2 }, cells: ['c00', 'c01', 'c10', 'c11'] } },
+  { block_id: 'c00', parent_id: 'tbl', block_type: 32, children: ['c00t'] }, { block_id: 'c00t', parent_id: 'c00', block_type: 2, text: { elements: [tr('名称')] } },
+  { block_id: 'c01', parent_id: 'tbl', block_type: 32, children: ['c01t'] }, { block_id: 'c01t', parent_id: 'c01', block_type: 2, text: { elements: [tr('说明')] } },
+  { block_id: 'c10', parent_id: 'tbl', block_type: 32, children: ['c10t'] }, { block_id: 'c10t', parent_id: 'c10', block_type: 2, text: { elements: [tr('标题')] } },
+  { block_id: 'c11', parent_id: 'tbl', block_type: 32, children: ['c11t'] }, { block_id: 'c11t', parent_id: 'c11', block_type: 2, text: { elements: [tr('文档标题')] } },
+
+  { block_id: 'eq', parent_id: 'page', block_type: 2, text: { elements: [{ equation: { content: '\\sum_{i=1}^n i' } }] } }
+];
+
+const { markdown, images } = blocksToMarkdown(items, { attachmentsFolder: 'attachments' });
+const md2 = blocksToMarkdown(items, { attachmentsFolder: 'attachments', imageLinkStyle: 'markdown' }).markdown;
 
 console.log('\n================ GENERATED MARKDOWN ================\n');
-console.log(md);
+console.log(markdown);
 console.log('====================================================\n');
 
-/* ----------------------------- assertions ----------------------------- */
 let pass = 0, fail = 0;
-function check(name, cond) {
-  if (cond) { pass++; console.log('  ✓ ' + name); }
-  else { fail++; console.log('  ✗ ' + name); }
-}
+const check = (n, c) => { c ? (pass++, console.log('  ✓ ' + n)) : (fail++, console.log('  ✗ ' + n)); };
 
 console.log('Assertions:');
-check('captured all 18 blocks', blocks.length === 18);
-check('H1 heading', md.includes('# 飞书剪藏测试文档'));
-check('H2 heading', md.includes('## 列表'));
-check('paragraph inline formatting', /\*\*加粗\*\*/.test(md) && /\*斜体\*/.test(md) && /`code`/.test(md) && /\[链接\]\(https:\/\/example\.com\)/.test(md));
-check('inline equation $mc^2$', md.includes('$mc^2$'));
-check('bullet list item', /^- 第一项/m.test(md));
-check('nested bullet indented', /^ {2}- 嵌套子项/m.test(md));
-check('ordered list', /^1\. 步骤一/m.test(md) && /^2\. 步骤二/m.test(md));
-check('todo unchecked', md.includes('- [ ] 未完成任务'));
-check('todo checked', md.includes('- [x] 已完成任务'));
-check('quote', md.includes('> 这是一段引用文字'));
-check('callout', md.includes('> [!note] ⚠️') && md.includes('> 注意'));
-check('code block fenced w/ language', md.includes('```javascript') && md.includes("return 'hello';"));
-check('divider', /^---$/m.test(md));
-check('image markdown', md.includes('![架构图](https://internal.example.com'));
-check('GFM table', md.includes('| 名称 | 说明 |') && md.includes('| --- | --- |'));
-check('block equation $$', md.includes('$$') && md.includes('\\frac{n(n+1)}{2}'));
-check('tight list (no blank line between bullets)', /- 第一项.*\n {2}- 嵌套子项/.test(md));
+check('H1', markdown.includes('# 飞书剪藏测试文档'));
+check('H2', markdown.includes('## 列表'));
+check('inline bold/italic/code/link', /\*\*加粗\*\*/.test(markdown) && /\*斜体\*/.test(markdown) && /`行内码`/.test(markdown) && markdown.includes('[链接](https://example.com)'));
+check('inline equation decoded', markdown.includes('$mc^2$'));
+check('bullet', /^- 第一项 \*\*重点\*\*/m.test(markdown));
+check('nested bullet indented 2 spaces', /^ {2}- 嵌套子项/m.test(markdown));
+check('ordered 1 & 2', /^1\. 步骤一/m.test(markdown) && /^2\. 步骤二/m.test(markdown));
+check('todo unchecked/checked', markdown.includes('- [ ] 未完成') && markdown.includes('- [x] 已完成'));
+check('quote container', markdown.includes('> 这是一段引用。'));
+check('callout', markdown.includes('> [!note] :warning:') && markdown.includes('> 注意'));
+check('code go fence + content', markdown.includes('```go') && markdown.includes('return "hello"'));
+check('divider', /^---$/m.test(markdown));
+check('image default = Obsidian wikilink embed', markdown.includes('![[image-01-IMTOKEN1.png]]') || /!\[\[image-01-[0-9A-Za-z]+\.png\]\]/.test(markdown));
+check('image markdown style = relative path', md2.includes('![') && md2.includes('](attachments/image-01'));
+check('image token collected', images.length === 1 && images[0].token === 'boxcnIMGTOKEN1234567');
+check('table header + separator', markdown.includes('| 名称 | 说明 |') && markdown.includes('| --- | --- |') && markdown.includes('| 标题 | 文档标题 |'));
+check('block equation as $...$', markdown.includes('$\\sum_{i=1}^n i$'));
+check('tight list', /- 第一项 \*\*重点\*\*\n {2}- 嵌套子项/.test(markdown));
 
 console.log(`\nResult: ${pass} passed, ${fail} failed.`);
 process.exit(fail ? 1 : 0);

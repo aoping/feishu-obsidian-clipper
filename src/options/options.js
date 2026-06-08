@@ -15,12 +15,19 @@ async function init() {
 }
 
 function render() {
+  $('apiBaseUrl').value = settings.apiBaseUrl || 'https://open.feishu.cn/open-apis';
+  document.querySelectorAll('input[name="authMode"]').forEach((r) => (r.checked = r.value === (settings.authMode || 'app')));
+  $('appId').value = settings.appId || '';
+  $('appSecret').value = settings.appSecret || '';
+  $('accessToken').value = settings.accessToken || '';
+  toggleAuth();
   document.querySelectorAll('input[name="saveMode"]').forEach((r) => (r.checked = r.value === settings.saveMode));
   $('vaultInput').value = settings.vaultName || '';
   $('folder').value = settings.folder || '';
   $('filenameTemplate').value = settings.filenameTemplate || '';
   $('downloadImages').checked = !!settings.downloadImages;
   $('attachmentsFolder').value = settings.attachmentsFolder || 'attachments';
+  $('imageLinkStyle').value = settings.imageLinkStyle || 'wikilink';
   $('overwrite').checked = !!settings.overwrite;
   $('addFrontmatter').checked = !!settings.addFrontmatter;
   $('bodyTemplate').value = settings.bodyTemplate || '{{content}}';
@@ -56,6 +63,9 @@ function renderProps() {
 }
 
 function bind() {
+  document.querySelectorAll('input[name="authMode"]').forEach((r) => {
+    r.onchange = () => { settings.authMode = r.value; toggleAuth(); };
+  });
   document.querySelectorAll('input[name="saveMode"]').forEach((r) => {
     r.onchange = () => { settings.saveMode = r.value; toggleBoxes(); };
   });
@@ -77,6 +87,12 @@ function toggleBoxes() {
   $('uriBox').classList.toggle('hidden', settings.saveMode !== 'uri');
 }
 
+function toggleAuth() {
+  const mode = settings.authMode || 'app';
+  $('appBox').classList.toggle('hidden', mode !== 'app');
+  $('tokenBox').classList.toggle('hidden', mode !== 'token');
+}
+
 async function refreshVault() {
   if (!fsSupported) { $('vaultName').textContent = '浏览器不支持'; return; }
   const h = await getVaultHandle().catch(() => null);
@@ -84,11 +100,17 @@ async function refreshVault() {
 }
 
 async function onSave() {
+  settings.apiBaseUrl = $('apiBaseUrl').value.trim() || 'https://open.feishu.cn/open-apis';
+  settings.authMode = (document.querySelector('input[name="authMode"]:checked') || {}).value || 'app';
+  settings.appId = $('appId').value.trim();
+  settings.appSecret = $('appSecret').value.trim();
+  settings.accessToken = $('accessToken').value.trim();
   settings.vaultName = $('vaultInput').value.trim();
   settings.folder = $('folder').value.trim();
   settings.filenameTemplate = $('filenameTemplate').value.trim() || '{{title}}';
   settings.downloadImages = $('downloadImages').checked;
   settings.attachmentsFolder = $('attachmentsFolder').value.trim() || 'attachments';
+  settings.imageLinkStyle = $('imageLinkStyle').value || 'wikilink';
   settings.overwrite = $('overwrite').checked;
   settings.addFrontmatter = $('addFrontmatter').checked;
   settings.bodyTemplate = $('bodyTemplate').value || '{{content}}';

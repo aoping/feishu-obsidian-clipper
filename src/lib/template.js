@@ -5,12 +5,20 @@
  */
 
 export const DEFAULT_SETTINGS = {
+  // --- Feishu OpenAPI access ---
+  apiBaseUrl: 'https://open.feishu.cn/open-apis', // 国际版 open.larksuite.com，内部部署填对应网关
+  authMode: 'app',               // 'app'(app_id+secret) | 'token'(直接粘贴 access token)
+  appId: '',
+  appSecret: '',
+  accessToken: '',
+  // --- save ---
   saveMode: 'fs',                 // 'fs' | 'uri' | 'download'
   vaultName: '',                 // used by obsidian:// URI mode
   folder: 'Feishu/{{date}}',     // sub-folder inside the vault (supports vars)
   filenameTemplate: '{{title}}',
   downloadImages: true,
   attachmentsFolder: 'attachments',
+  imageLinkStyle: 'wikilink',     // 'wikilink' -> ![[name]] (Obsidian 原生，最稳)；'markdown' -> ![](attachments/name)
   addFrontmatter: true,
   // YAML frontmatter properties (key + value template), like Web Clipper.
   properties: [
@@ -112,8 +120,7 @@ export function buildFrontmatter(properties, vars) {
  */
 export function buildNote(settings, meta, markdown) {
   const vars = buildVars(meta);
-  const bodyTpl = settings.bodyTemplate && settings.bodyTemplate.trim() ? settings.bodyTemplate : '{{content}}';
-  const body = renderTemplate(bodyTpl,
+  const body = renderTemplate(settings.bodyTemplate || '{{content}}',
     { ...vars, content: markdown });
   const front = settings.addFrontmatter ? buildFrontmatter(settings.properties, vars) + '\n\n' : '';
   const filename = sanitize(renderTemplate(settings.filenameTemplate || '{{title}}', vars) || 'untitled');
