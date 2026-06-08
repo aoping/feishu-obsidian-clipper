@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>飞书剪藏</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <header class="app-header">
+    <div class="brand">
+      <span class="logo">◈</span>
+      <div class="brand-text">
+        <strong>飞书剪藏</strong>
+        <small>for Obsidian</small>
+      </div>
+    </div>
+    <button id="openSettings" class="icon-btn" title="设置">⚙</button>
+  </header>
+
+  <main class="content">
+    <!-- doc status -->
+    <section id="status" class="status">
+      <span class="dot" id="statusDot"></span>
+      <span id="statusText">正在检测当前页面…</span>
+    </section>
+
+    <!-- destination -->
+    <section class="card" id="vaultCard">
+      <div class="card-title">Obsidian 仓库</div>
+      <div id="fsRow" class="vault-row">
+        <span id="vaultName" class="vault-name">未连接仓库目录</span>
+        <button id="pickVault" class="ghost-btn">选择仓库目录</button>
+      </div>
+      <div id="uriRow" class="vault-row hidden">
+        <input id="vaultInput" class="field" placeholder="Obsidian 仓库名称（vault name）" />
+      </div>
+      <div class="mode-switch">
+        <label><input type="radio" name="saveMode" value="fs" /> 直接写入目录</label>
+        <label><input type="radio" name="saveMode" value="uri" /> obsidian://</label>
+        <label><input type="radio" name="saveMode" value="download" /> 下载</label>
+      </div>
+    </section>
+
+    <!-- note fields -->
+    <section class="card">
+      <label class="lbl">笔记名称</label>
+      <input id="filename" class="field" placeholder="{{title}}" />
+      <label class="lbl">保存到文件夹</label>
+      <input id="folder" class="field" placeholder="Feishu/2026-01-01" />
+      <label class="lbl">标签 (tags)</label>
+      <input id="tags" class="field" placeholder="feishu/clipping, 逗号分隔" />
+      <label class="checkbox">
+        <input type="checkbox" id="dlImages" /> 同时下载图片到附件文件夹
+      </label>
+    </section>
+
+    <!-- preview -->
+    <section class="card preview-card">
+      <div class="card-title row-between">
+        <span>Markdown 预览</span>
+        <span id="blockCount" class="muted"></span>
+      </div>
+      <pre id="preview" class="preview">点击下方「抓取并预览」开始。将自动滚动加载全文，请保持当前标签页可见。</pre>
+    </section>
+
+    <!-- progress -->
+    <div id="progress" class="progress hidden">
+      <div id="progressBar" class="progress-bar"></div>
+      <span id="progressText" class="progress-text"></span>
+    </div>
+  </main>
+
+  <footer class="actions">
+    <button id="clipBtn" class="primary-btn">抓取并预览</button>
+    <button id="saveBtn" class="primary-btn success hidden">保存到 Obsidian</button>
+    <button id="copyBtn" class="ghost-btn hidden" title="复制 Markdown">复制</button>
+  </footer>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

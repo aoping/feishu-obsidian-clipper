@@ -1,0 +1,19 @@
+{
+  "name": "feishu-obsidian-clipper",
+  "version": "1.0.0",
+  "description": "> 参考 [Obsidian Web Clipper](https://obsidian.md/clipper) 的交互与能力，把**飞书 / Lark 文档的全部内容**一键转换为 Markdown，并直接存入你的 **Obsidian 仓库目录**。",
+  "main": "index.js",
+  "directories": {
+    "test": "test"
+  },
+  "scripts": {
+    "test": "node test/run-test.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "jsdom": "^24.1.3"
+  }
+}

@@ -1,0 +1,75 @@
+<!-- Test fixture: mimics Feishu/Lark docx rendered block structure -->
+<div class="docx-page-block-children" data-page-id="doc123">
+
+  <div class="block docx-heading heading-1" data-record-id="r1" role="heading" aria-level="1">
+    <div class="text-block">飞书剪藏测试文档</div>
+  </div>
+
+  <div class="block text" data-record-id="p1">
+    <div class="text-block">这是一个段落，包含 <b>加粗</b>、<i>斜体</i>、<code>code</code> 和 <a href="https://example.com">链接</a>。</div>
+  </div>
+
+  <div class="block text" data-record-id="p2">
+    <div class="text-block">行内公式示例：E = <span class="equation" data-equation="mc^2">mc^2</span>，结束。</div>
+  </div>
+
+  <div class="block docx-heading heading-2" data-record-id="r2" role="heading" aria-level="2">
+    <div class="text-block">列表</div>
+  </div>
+
+  <div class="block list-item bullet" data-record-id="b1" data-indent="0">
+    <div class="list-content">第一项 <b>重点</b></div>
+  </div>
+  <div class="block list-item bullet" data-record-id="b2" data-indent="1">
+    <div class="list-content">嵌套子项</div>
+  </div>
+  <div class="block list-item bullet" data-record-id="b3" data-indent="0">
+    <div class="list-content">第三项</div>
+  </div>
+
+  <div class="block list-item ordered number-list" data-record-id="o1" data-indent="0" data-seq="1">
+    <div class="list-content">步骤一</div>
+  </div>
+  <div class="block list-item ordered number-list" data-record-id="o2" data-indent="0" data-seq="2">
+    <div class="list-content">步骤二</div>
+  </div>
+
+  <div class="block todo" data-record-id="t1" data-indent="0">
+    <span class="checkbox"></span><div class="text-block">未完成任务</div>
+  </div>
+  <div class="block todo" data-record-id="t2" data-indent="0">
+    <span class="checkbox checkbox-checked"></span><div class="text-block">已完成任务</div>
+  </div>
+
+  <div class="block quote quote-container" data-record-id="q1">
+    <div class="text-block">这是一段引用文字。</div>
+  </div>
+
+  <div class="block callout docx-callout" data-record-id="c1">
+    <span class="callout-emoji">⚠️</span>
+    <div class="callout-content">注意：这是一个高亮提示块。</div>
+  </div>
+
+  <div class="block code-block docx-code" data-record-id="code1" data-language="javascript">
+    <div class="code-line">function hi() {</div>
+    <div class="code-line">  return 'hello';</div>
+    <div class="code-line">}</div>
+  </div>
+
+  <div class="block divider docx-divider" data-record-id="d1"></div>
+
+  <div class="block image-block docx-image" data-record-id="img1" data-name="架构图">
+    <img src="https://internal.example.com/space/api/box/stream/download/asynccode/abc.png" alt="架构图" />
+  </div>
+
+  <div class="block table-block docx-table" data-record-id="tb1">
+    <table>
+      <tr><th>名称</th><th>说明</th></tr>
+      <tr><td>标题</td><td>文档标题</td></tr>
+      <tr><td>作者</td><td>文档作者</td></tr>
+    </table>
+  </div>
+
+  <div class="block equation-block formula-block" data-record-id="eq1" data-equation="\sum_{i=1}^n i = \frac{n(n+1)}{2}"></div>
+
+</div>

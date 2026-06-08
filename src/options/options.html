@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>飞书剪藏 · 设置</title>
+  <link rel="stylesheet" href="options.css" />
+</head>
+<body>
+  <div class="wrap">
+    <header class="hd">
+      <div class="brand"><span class="logo">◈</span><h1>飞书剪藏 for Obsidian</h1></div>
+      <p class="sub">参考 Obsidian Web Clipper，将飞书 / Lark 文档全文转为 Markdown 并存入 Obsidian 仓库</p>
+    </header>
+
+    <section class="panel">
+      <h2>保存方式</h2>
+      <div class="modes">
+        <label class="mode"><input type="radio" name="saveMode" value="fs" /><div><strong>直接写入目录</strong><span>使用 File System Access API 把 .md 与附件直接写入你选择的 Obsidian 仓库文件夹（推荐）</span></div></label>
+        <label class="mode"><input type="radio" name="saveMode" value="uri" /><div><strong>obsidian:// 协议</strong><span>调起 Obsidian 桌面端创建笔记（需安装 Obsidian，与官方 Web Clipper 一致）</span></div></label>
+        <label class="mode"><input type="radio" name="saveMode" value="download" /><div><strong>下载文件</strong><span>下载 .md 到浏览器下载目录，再手动放入仓库（兜底方案）</span></div></label>
+      </div>
+
+      <div id="fsBox" class="subbox">
+        <button id="pickVault" class="btn">选择 Obsidian 仓库目录</button>
+        <span id="vaultName" class="vault">未连接</span>
+        <button id="clearVault" class="link">断开</button>
+      </div>
+      <div id="uriBox" class="subbox hidden">
+        <label class="lbl">Obsidian 仓库名称（vault name）</label>
+        <input id="vaultInput" class="field" placeholder="例如 MyVault" />
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>笔记位置与命名</h2>
+      <label class="lbl">保存到文件夹（支持变量，/ 分隔层级）</label>
+      <input id="folder" class="field" placeholder="Feishu/{{date}}" />
+      <label class="lbl">文件名模板</label>
+      <input id="filenameTemplate" class="field" placeholder="{{title}}" />
+      <div class="row">
+        <label class="chk"><input type="checkbox" id="downloadImages" /> 下载图片到附件文件夹</label>
+        <input id="attachmentsFolder" class="field small" placeholder="attachments" />
+      </div>
+      <label class="chk"><input type="checkbox" id="overwrite" /> 同名文件直接覆盖（默认自动追加序号）</label>
+    </section>
+
+    <section class="panel">
+      <h2>属性 (Frontmatter)</h2>
+      <label class="chk"><input type="checkbox" id="addFrontmatter" /> 在笔记顶部生成 YAML frontmatter</label>
+      <div id="props" class="props"></div>
+      <button id="addProp" class="btn ghost">+ 添加属性</button>
+      <details class="hint">
+        <summary>可用变量</summary>
+        <code>{{title}} {{url}} {{author}} {{date}} {{datetime}} {{time}} {{docId}} {{docType}} {{breadcrumb}} {{domain}}</code>
+      </details>
+    </section>
+
+    <section class="panel">
+      <h2>正文模板</h2>
+      <label class="lbl">使用 <code>{{content}}</code> 表示转换后的 Markdown 正文</label>
+      <textarea id="bodyTemplate" class="field area" rows="4">{{content}}</textarea>
+    </section>
+
+    <footer class="ft">
+      <button id="save" class="btn primary">保存设置</button>
+      <button id="reset" class="btn ghost">恢复默认</button>
+      <span id="msg" class="msg"></span>
+    </footer>
+  </div>
+  <script type="module" src="options.js"></script>
+</body>
+</html>
