@@ -164,17 +164,33 @@
   }
 
   // Parse a Feishu doc URL -> { type, token }. type: 'docx' | 'wiki' | 'doc'
+  // Returns { unsupported:true, subtype } for recognised-but-unconvertible objects
+  // (base/sheet/mindnote/file…) so the UI can show a precise reason.
+  function isFeishuHost(host) {
+    return /(^|\.)feishu\.(cn|net)$/.test(host) || /(^|\.)larksuite\.com$/.test(host) ||
+      /(^|\.)larkoffice\.com$/.test(host) || /(^|\.)larksuite\.com$/.test(host) ||
+      host === 'bytedance.larkoffice.com' || /\.larkoffice\.com$/.test(host);
+  }
+
   function parseDocUrl(url) {
     try {
       var u = new URL(url);
-      var m = u.pathname.match(/\/(docx|wiki|docs|doc)\/([A-Za-z0-9]+)/);
-      if (!m) return null;
-      var type = m[1] === 'docs' || m[1] === 'doc' ? 'doc' : m[1];
-      return { type: type, token: m[2], host: u.host };
+      // The doc identifier can appear anywhere in the path; tokens are long base62.
+      var m = u.pathname.match(/\/(docx|docs|doc|wiki)\/([A-Za-z0-9]{6,})/);
+      if (m) {
+        var type = (m[1] === 'docs' || m[1] === 'doc') ? 'doc' : m[1];
+        return { type: type, token: m[2], host: u.host };
+      }
+      // Recognise other Feishu object types to produce a precise, helpful message.
+      var other = u.pathname.match(/\/(base|bitable|sheets|sheet|file|minutes|mindnote|mindnotes|drive|slides)\/([A-Za-z0-9]{6,})/);
+      if (other) {
+        return { unsupported: true, subtype: other[1], token: other[2], host: u.host };
+      }
+      return { unrecognized: true, host: u.host, path: u.pathname, feishuHost: isFeishuHost(u.host) };
     } catch (e) { return null; }
   }
 
-  var out = { api: api, parseDocUrl: parseDocUrl };
+  var out = { api: api, parseDocUrl: parseDocUrl, isFeishuHost: isFeishuHost };
   if (typeof module !== 'undefined' && module.exports) module.exports = out;
   if (root) root.FeishuAPI = out;
 })(typeof self !== 'undefined' ? self : this);

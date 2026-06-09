@@ -1,27 +1,47 @@
-# 飞书剪藏 for Obsidian（Feishu Clipper）
+# 网页 / 飞书剪藏 for Obsidian（Web & Feishu Clipper）
 
-> 参考 [Obsidian Web Clipper](https://obsidian.md/clipper) 的交互与能力，把**飞书 / Lark 文档的全部内容**一键转换为 Markdown，并直接存入你的 **Obsidian 仓库目录**。
+> 参考 [Obsidian Web Clipper](https://obsidian.md/clipper) 的交互与能力：**在浏览器中高亮显示并一键剪藏任意网页**，也能把**飞书 / Lark 文档的全部内容**转换为 Markdown，直接存入你的 **Obsidian 仓库目录**。
 
-一个 Chrome / Edge（Manifest V3）浏览器扩展。和官方 Web Clipper 一样在本地完成转换与落盘，但**内容获取改为调用飞书开放平台 OpenAPI**（`docx/v1/documents/{id}/blocks`），直接拿到官方区块 JSON 再转 Markdown —— 不再依赖前端 DOM 抓取，规避了虚拟滚动漏内容、类名变动失效等问题。
+一个 Chrome / Edge（Manifest V3）浏览器扩展。两条剪藏链路并存：
 
-🔗 **在线演示（转换引擎实拍）**：左侧为 OpenAPI 返回的区块 JSON → 右侧实时生成 Obsidian Markdown。
+- **网页剪藏（通用）**：内容脚本在页面内用「Readability-lite」算法提取正文，DOM→Markdown，支持**整页正文 / 仅高亮 / 当前选区**三种范围；并提供**网页高亮**功能——选中即高亮、按 URL 持久化、刷新后自动还原。
+- **飞书剪藏**：内容获取改为调用飞书开放平台 OpenAPI（`docx/v1/documents/{id}/blocks`），直接拿到官方区块 JSON 再转 Markdown，规避虚拟滚动漏内容、类名变动失效等问题。
 
 ---
 
-## ✨ 功能特性（对标 Web Clipper）
+## ✨ 网页剪藏 & 高亮（新增，对标 Web Clipper 核心）
+
+| Web Clipper 能力 | 本扩展对应实现 |
+| --- | --- |
+| **高亮显示网页** | 弹窗「开启高亮模式」/ 快捷键 `Alt+Shift+H` / 右键菜单。选中文本即高亮，页面底部浮动工具栏可换色（黄/绿/蓝/粉/橙）、复制高亮、清除；点击已有高亮可删除 |
+| **高亮持久化** | 高亮按页面 URL 存入 `chrome.storage.local`，以「文本 + 上下文」锚定，刷新/重开后自动在原位还原 |
+| **一键剪藏任意内容** | 点击扩展图标（或工具栏「剪藏整页/剪藏高亮」）即可保存；支持 **整页正文 / 仅高亮 / 当前选区** 三种范围 |
+| 正文 → Markdown | 通用 DOM→Markdown：标题 / 段落 / 加粗·斜体·删除线·行内码 / 链接（自动转绝对地址）/ 图片 / 有序·无序·任务列表（含嵌套）/ 引用 / 代码块（识别语言）/ 表格 / 分割线 / 图注 |
+| 正文提取 | Readability-lite：按语义标签（`article`/`main`/`[role=main]`）与文本密度·链接占比打分，剔除导航/侧栏/页脚/广告/评论等噪声 |
+| 网页元数据 | 自动读取 `og:title` / `author` / `description` / `published_time` / `og:site_name` |
+| 网页变量 | 在网页模板可用：`{{title}} {{url}} {{author}} {{description}} {{excerpt}} {{siteName}} {{published}} {{domain}} {{wordCount}} {{highlights}} {{highlightCount}} {{content}}` |
+| 模板「适用页面」 | 每个模板可设 `通用 / 仅网页 / 仅飞书`，剪藏时按当前页面类型自动挑选；内置「网页剪藏」模板（`Clippings/{{date}}`） |
+
+---
+
+## ✨ 飞书剪藏（对标 Web Clipper）
 
 | Web Clipper 能力 | 本扩展对应实现 |
 | --- | --- |
 | 一键剪藏当前页 | 弹窗 / 右键菜单 / 快捷键 `Alt+Shift+O` 剪藏当前飞书文档 |
 | 正文 → Markdown | 飞书**区块 JSON** 逐一映射：标题 H1–H9 / 段落 / 有序·无序列表 / 待办 / 引用容器 / 高亮 Callout / 代码块 / 表格 / 分割线 / 行内·块级公式 / 图片 / 文件 |
-| 模板与变量 | `{{title}} {{url}} {{author}} {{date}} {{datetime}} {{docId}} {{docType}}` 等 |
-| YAML Frontmatter 属性 | 可自定义属性键值（tags / aliases 自动转 YAML 列表） |
-| 保存到指定 vault / 文件夹 | 文件夹与文件名模板，支持多级目录 |
+| **多模板 + 触发器** | 可建任意多个模板；按 URL **触发器**（`/正则/` 或前缀/包含）自动选用对应模板，弹窗也可手动切换 |
+| **变量** | `{{title}} {{url}} {{author}} {{description}} {{date}} {{datetime}} {{time}} {{today}} {{docId}} {{docType}} {{revision}} {{domain}} {{wordCount}} {{imageCount}} {{blockCount}} {{content}}` |
+| **过滤器（Filters）** | 链式 `{{var\|filter:arg\|...}}`：大小写（upper/lower/title/camel/pascal/snake/kebab…）、字符串（trim/slice/truncate/replace/split/default/safe_name/strip_md/strip_tags…）、数字（round/number_format）、日期（date/date_modify）、数组（first/last/nth/join/map/list/table）、Markdown（blockquote/callout/wikilink/link/image/footnote）、数据（stringify/json/template） |
+| **属性类型** | YAML Frontmatter 属性支持类型：`text / multitext(列表) / number / checkbox / date / datetime` |
+| **Interpreter（AI）** | 提示变量 `{{"用一句话总结本文"}}`，经 OpenAI 兼容接口由模型基于全文生成结果填入模板（可自动或手动运行） |
+| **模板导入/导出** | 设置页一键导出全部模板为 JSON，或导入他人模板 |
+| 保存到指定 vault / 文件夹 | 每个模板独立的文件夹与文件名模板，支持多级目录与过滤器 |
 | 存入 Obsidian | ① **直接写入目录**（File System Access）② `obsidian://` 协议 ③ 下载兜底 |
-| 隐私本地化 | 转换与落盘全程在浏览器内完成，仅向飞书官方 OpenAPI 取数 |
-| 图片处理 | 通过 `drive/v1/medias/{token}/download` 拉取图片到附件文件夹，并在正文以 **Obsidian Wiki 链接 `![[name.png]]`** 内嵌（最稳，跨子目录可渲染） |
-| 画板/图表转图片 | **画板（含新版流程图/时序图/UML，block_type 43）** 经 `board/v1/whiteboards/{token}/download_as_image` 导出为 PNG 并内嵌（需 `board:whiteboard:node:read`）；旧版 diagram(21)/电子表格(30)/多维表格(18)/ISV(28)/小组件(40) 无可导出 token，保留占位提示并计入「不可转换」统计 |
-| 完整性 | 递归遍历全部嵌套块（表格/分栏/引用容器/**同步块 49·50**/议程 44-47），分页 `page_size=500` 拉全；不支持转换的块会在「自检」与抓取结果中列出，避免静默丢内容 |
+| 隐私本地化 | 转换与落盘全程在浏览器内完成，仅向飞书官方 OpenAPI（及你配置的 AI 接口）取数 |
+| 图片处理 | 通过 `drive/v1/medias/{token}/download` 拉取图片到附件文件夹，并在正文以 **Obsidian Wiki 链接 `![[name.png]]`** 内嵌 |
+| 画板/图表转图片 | **画板（含新版流程图/时序图/UML，block_type 43）** 经 `board/v1/whiteboards/{token}/download_as_image` 导出为 PNG 并内嵌 |
+| 完整性 | 递归遍历全部嵌套块（表格/分栏/引用容器/**同步块 49·50**/议程 44-47），分页 `page_size=500` 拉全；不支持转换的块会在「自检」与抓取结果中列出 |
 
 ### 为什么用 OpenAPI 而不是 DOM 抓取
 - **全文完整**：`listAllBlocks` 自动分页（`page_size=500`）拉取所有区块，不受虚拟滚动 / 可视区渲染限制。
@@ -81,11 +101,39 @@ OpenAPI 需要授权。打开扩展**设置页**，二选一填写：
 - `obsidian://` 模式：只要在弹窗里「选择仓库目录」授权过，图片就会写入同一 `attachments/`。
 - 下载模式：`.md` 与每张图片一起下载到浏览器下载目录，手动放入仓库即可。
 
-其他说明：
-- Obsidian 按文件名在整个仓库内定位附件，因此**无论笔记在哪一级子目录都能正确渲染**（修复了「图片在附件夹但 md 里不显示」的问题）。
-- 文件名自带飞书 token 后缀，天然唯一、不会串图。
-- 若偏好标准 Markdown 相对链接，可在设置页把「图片嵌入格式」切换为 `![](attachments/name.png)`。
-- 需勾选设置/弹窗中的「下载图片到附件文件夹」（默认开启），图片字节才会随剪藏一起获取。
+---
+
+## 🧩 模板 · 过滤器 · AI 解释器（对标 Web Clipper）
+
+### 多模板与触发器
+在设置页「模板管理」可新建/复制/删除多个模板，每个模板有独立的文件夹、文件名、属性与正文模板。每个模板可配置**触发器**（每行一个）：
+- `/正则/` —— 对完整 URL 做正则匹配，如 `/\/wiki\//`；
+- 其他文本 —— URL **前缀或包含**匹配，如 `https://xxx.feishu.cn/docx/`。
+
+剪藏时按模板顺序选用**第一个命中触发器**的模板；都不命中则用第一个**无触发器**的兜底模板。弹窗顶部也可手动切换模板。
+
+### 变量与过滤器
+模板任意位置可用 `{{变量}}`，并通过管道 `|` 链式套用过滤器：
+```
+{{title|upper}}                      → 标题转大写
+{{title|safe_name}}                  → 去除文件名非法字符
+{{date|date:"YYYY/MM/DD"}}           → 日期格式化
+{{author|default:"未知作者"}}         → 取默认值
+{{tags|split:","|map:"#${value}"|join:" "}}  → 拆分→逐项加#→拼接
+{{content|truncate:200}}             → 截断正文
+```
+完整过滤器与变量见设置页「可用变量与过滤器」折叠区。
+
+### 类型化属性（Frontmatter）
+每个属性可指定类型，生成符合 Obsidian Properties 的 YAML：
+- `text` 文本、`multitext` 列表（按逗号/换行拆成 YAML 列表）、`number` 数字、`checkbox` 布尔、`date` 日期、`datetime` 日期时间。
+
+### Interpreter（AI 解释器）
+在设置页启用并填写 **OpenAI 兼容接口**（Base URL / API Key / 模型）。模板中写**提示变量** `{{"用一句话总结这篇文档"}}`，剪藏后（自动或点弹窗「AI」按钮）由模型基于全文生成结果并填入。
+> 自定义接口域名需在设置页点「授权 AI 接口域名访问」授权一次（浏览器 `optional_host_permissions` 要求），后台才能发起请求。
+
+### 模板导入/导出
+设置页可将全部模板导出为 JSON 备份/分享，或导入 JSON 追加到现有模板列表。
 
 ---
 
@@ -93,18 +141,19 @@ OpenAPI 需要授权。打开扩展**设置页**，二选一填写：
 
 ```
 feishu-obsidian-clipper/
-├── manifest.json                      # MV3 清单（host_permissions 含 open.feishu.cn；无 content_scripts）
+├── manifest.json                      # MV3 清单（host_permissions 含 open.feishu.cn；optional_host_permissions 供 AI 接口授权）
 ├── src/
-│   ├── background/service-worker.js   # 后台：快捷键/右键菜单 + 执行 OpenAPI 取数与转换
-│   ├── popup/                         # Web Clipper 风格弹窗（预览 / 属性 / 保存）
-│   ├── options/                       # 设置页（OpenAPI 鉴权 / 模板 / frontmatter / 保存方式）
+│   ├── background/service-worker.js   # 后台：快捷键/右键菜单 + OpenAPI 取数与转换 + Interpreter(AI) 调用
+│   ├── popup/                         # Web Clipper 风格弹窗（模板选择 / 预览 / AI / 保存）
+│   ├── options/                       # 设置页（鉴权 / 保存方式 / 多模板管理 / 属性类型 / 导入导出 / Interpreter）
 │   └── lib/
-│       ├── feishu-api.js             # 飞书 OpenAPI 客户端：鉴权 / 分页 / wiki 解析 / 媒体下载 / 画板导出
-│       ├── blocks-to-md.js           # 核心：飞书区块 JSON → Markdown（无需 DOM）
-│       ├── vault.js                  # File System Access + IndexedDB 句柄 + 附件落盘(writeAttachments) + obsidian:// + 下载
-│       └── template.js               # 设置存储 + 模板/frontmatter 渲染
+│       ├── feishu-api.js             # 飞书 OpenAPI 客户端（classic，importScripts）
+│       ├── blocks-to-md.js           # 核心：飞书区块 JSON → Markdown（classic，importScripts）
+│       ├── filters.mjs              # 过滤器引擎（Web Clipper 风格 {{var|filter:arg}}）
+│       ├── template.mjs            # 设置存储 + 多模板/触发器 + 变量/过滤器渲染 + 类型化 frontmatter
+│       └── vault.mjs              # File System Access + IndexedDB 句柄 + 附件落盘 + obsidian:// + 下载
 ├── demo/                             # 在线演示页（内嵌真实转换引擎 blocks-to-md.js）
-└── test/                             # Node 单元测试（22/22 通过）
+└── test/                             # Node 测试：run-test.js(区块转换) + filters-test.mjs + template-test.mjs（共 88/88 通过）
 ```
 
 **数据流**：`popup` 发 `clip` 消息 → 后台 `feishu-api` 用凭证换 token、按 `docId` 分页 `listAllBlocks` 取全文（wiki 链接先解析）→ `blocks-to-md` 把区块 JSON 转 Markdown、收集图片 token 并经 `downloadMedia` 拉取 → `popup` 套用模板/frontmatter → `vault` 写入 Obsidian 目录。
@@ -126,7 +175,12 @@ cd feishu-obsidian-clipper
 node test/run-test.js
 ```
 
-测试加载扩展中**真实的 `blocks-to-md.js`**，对覆盖全部区块类型的 Feishu 区块 JSON fixture 断言（标题/行内格式/嵌套列表/待办/引用容器/Callout/代码语言/分割线/图片内嵌(wikilink + markdown 两种格式)/画板(block_type 43)导出图片/表格/行内·块级公式/紧凑列表/**同步块递归渲染**/**不可转换块统计**）。当前 **22/22 通过**，纯 Node 运行、无需 jsdom。
+测试加载扩展中**真实的转换/模板/过滤器代码**，对覆盖全部区块类型的 Feishu 区块 JSON fixture 及模板系统断言：
+- `run-test.js`：区块转换（标题/行内格式/嵌套列表/待办/引用容器/Callout/代码语言/分割线/图片(两种格式)/画板导出/表格/公式/同步块/不可转换统计）——**22/22**。
+- `filters-test.mjs`：过滤器引擎（大小写/字符串/数字/日期/数组/Markdown/链式管道/带引号参数）——**43/43**。
+- `template-test.mjs`：模板渲染、链式过滤器、类型化 frontmatter、URL 触发器选模板、提示变量收集、旧版设置迁移——**23/23**。
+
+当前 **88/88 通过**，纯 Node 运行、无需 jsdom。
 
 ---
 

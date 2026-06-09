@@ -1,5 +1,5 @@
 /*
- * vault.js  (ES module, used by popup + options pages)
+ * vault.mjs  (ES module, used by popup + options pages)
  * Save layer for getting Markdown into an Obsidian vault.
  *
  * Three strategies, in order of fidelity to "存放到 Obsidian 目录":

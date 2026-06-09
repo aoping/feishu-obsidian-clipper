@@ -1,0 +1,77 @@
+/* highlighter.css — injected on every page; namespaced under .fclip- to avoid clashes */
+
+mark.fclip-hl {
+  border-radius: 2px;
+  padding: 0 1px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  cursor: inherit;
+}
+body.fclip-highlighting mark.fclip-hl {
+  cursor: pointer;
+  outline: 1px dashed rgba(0, 0, 0, .25);
+}
+body.fclip-highlighting {
+  cursor: text;
+}
+
+.fclip-toolbar {
+  position: fixed;
+  left: 50%;
+  bottom: 22px;
+  transform: translateX(-50%) translateY(140%);
+  z-index: 2147483646;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: #1f2330;
+  color: #f4f5fa;
+  border-radius: 12px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .35);
+  font: 13px/1.4 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+  opacity: 0;
+  pointer-events: none;
+  transition: transform .22s ease, opacity .22s ease;
+}
+.fclip-toolbar.show {
+  transform: translateX(-50%) translateY(0);
+  opacity: 1;
+  pointer-events: auto;
+}
+.fclip-toolbar .fclip-title { font-weight: 600; color: #c7b8ff; white-space: nowrap; }
+.fclip-toolbar .fclip-colors { display: flex; gap: 5px; }
+.fclip-toolbar .fclip-swatch {
+  width: 18px; height: 18px; border-radius: 50%;
+  border: 2px solid transparent; cursor: pointer; padding: 0;
+}
+.fclip-toolbar .fclip-swatch.on { border-color: #fff; box-shadow: 0 0 0 1px #1f2330; }
+.fclip-toolbar button {
+  border: 0; border-radius: 8px; cursor: pointer;
+  background: #343a4d; color: #f4f5fa; padding: 6px 10px; font-size: 12px;
+}
+.fclip-toolbar button:hover { background: #424a63; }
+.fclip-toolbar .fclip-exit { background: transparent; font-size: 14px; padding: 4px 8px; color: #aeb4c6; }
+.fclip-toolbar .fclip-exit:hover { color: #fff; background: #3a4060; }
+.fclip-toolbar .fclip-count {
+  min-width: 20px; text-align: center; background: #7c5cff; color: #fff;
+  border-radius: 999px; padding: 2px 8px; font-size: 12px; font-weight: 600;
+}
+
+.fclip-flash {
+  position: fixed;
+  left: 50%;
+  bottom: 78px;
+  transform: translateX(-50%) translateY(8px);
+  z-index: 2147483647;
+  background: rgba(20, 22, 30, .94);
+  color: #fff;
+  padding: 8px 14px;
+  border-radius: 8px;
+  font: 13px/1.4 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .2s ease, transform .2s ease;
+  max-width: 70vw;
+}
+.fclip-flash.show { opacity: 1; transform: translateX(-50%) translateY(0); }

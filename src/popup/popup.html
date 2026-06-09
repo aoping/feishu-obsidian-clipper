@@ -25,6 +25,23 @@
       <span id="statusText">正在检测当前页面…</span>
     </section>
 
+    <!-- highlight controls (web pages) -->
+    <section class="card hidden" id="hlCard">
+      <div class="card-title row-between">
+        <span>网页高亮</span>
+        <span id="hlCount" class="muted">0 条</span>
+      </div>
+      <div class="hl-row">
+        <button id="hlToggleBtn" class="ghost-btn">开启高亮模式</button>
+        <button id="hlClearBtn" class="ghost-btn">清除高亮</button>
+      </div>
+      <div class="mode-switch" id="clipModeRow">
+        <label><input type="radio" name="clipMode" value="page" checked /> 整页正文</label>
+        <label><input type="radio" name="clipMode" value="highlights" /> 仅高亮</label>
+        <label><input type="radio" name="clipMode" value="selection" /> 当前选区</label>
+      </div>
+    </section>
+
     <!-- destination -->
     <section class="card" id="vaultCard">
       <div class="card-title">Obsidian 仓库</div>
@@ -44,6 +61,8 @@
 
     <!-- note fields -->
     <section class="card">
+      <label class="lbl">模板</label>
+      <select id="tplSelect" class="field"></select>
       <label class="lbl">笔记名称</label>
       <input id="filename" class="field" placeholder="{{title}}" />
       <label class="lbl">保存到文件夹</label>
@@ -73,6 +92,7 @@
 
   <footer class="actions">
     <button id="clipBtn" class="primary-btn">抓取并预览</button>
+    <button id="aiBtn" class="ghost-btn hidden" title="运行 AI 提示变量">AI</button>
     <button id="saveBtn" class="primary-btn success hidden">保存到 Obsidian</button>
     <button id="copyBtn" class="ghost-btn hidden" title="复制 Markdown">复制</button>
     <button id="diagBtn" class="ghost-btn" title="自检：定位权限 / 转换问题">自检</button>

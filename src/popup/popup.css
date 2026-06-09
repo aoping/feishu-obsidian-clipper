@@ -139,3 +139,8 @@ body {
 /* slim scrollbars */
 .content::-webkit-scrollbar, .preview::-webkit-scrollbar { width: 7px; }
 .content::-webkit-scrollbar-thumb, .preview::-webkit-scrollbar-thumb { background: rgba(255,255,255,.12); border-radius: 8px; }
+
+/* highlight controls */
+.hl-row { display: flex; gap: 8px; margin: 4px 0 8px; }
+.hl-row .ghost-btn { flex: 1; }
+#hlToggleBtn.on { background: var(--accent, #7c5cff); color: #fff; border-color: transparent; }

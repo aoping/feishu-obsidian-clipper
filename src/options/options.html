@@ -10,7 +10,7 @@
   <div class="wrap">
     <header class="hd">
       <div class="brand"><span class="logo">◈</span><h1>飞书剪藏 for Obsidian</h1></div>
-      <p class="sub">参考 Obsidian Web Clipper，将飞书 / Lark 文档全文转为 Markdown 并存入 Obsidian 仓库</p>
+      <p class="sub">参考 Obsidian Web Clipper：多模板 / 触发器 · 变量与过滤器 · AI 解释器 · 直存 Obsidian 仓库</p>
     </header>
 
     <section class="panel">
@@ -19,8 +19,8 @@
       <label class="lbl">API 网关地址</label>
       <input id="apiBaseUrl" class="field" placeholder="https://open.feishu.cn/open-apis" />
       <div class="modes" style="margin-top:12px">
-        <label class="mode"><input type="radio" name="authMode" value="app" /><div><strong>自建应用（推荐）</strong><span>填写 App ID / App Secret，自动换取 tenant_access_token；应用需开通 <code>docx:document:readonly</code> 等读权限，并对目标文档有访问权限</span></div></label>
-        <label class="mode"><input type="radio" name="authMode" value="token" /><div><strong>直接粘贴访问令牌</strong><span>粘贴 tenant_access_token 或 user_access_token（约 2 小时过期，便于快速调试）</span></div></label>
+        <label class="mode"><input type="radio" name="authMode" value="app" /><div><strong>自建应用（推荐）</strong><span>填写 App ID / App Secret，自动换取 tenant_access_token；应用需开通 <code>docx:document:readonly</code> 等读权限</span></div></label>
+        <label class="mode"><input type="radio" name="authMode" value="token" /><div><strong>直接粘贴访问令牌</strong><span>粘贴 tenant_access_token 或 user_access_token（约 2 小时过期，便于调试）</span></div></label>
       </div>
       <div id="appBox" class="subbox" style="flex-direction:column;align-items:stretch">
         <label class="lbl">App ID</label>
@@ -37,11 +37,10 @@
     <section class="panel">
       <h2>保存方式</h2>
       <div class="modes">
-        <label class="mode"><input type="radio" name="saveMode" value="fs" /><div><strong>直接写入目录</strong><span>使用 File System Access API 把 .md 与附件直接写入你选择的 Obsidian 仓库文件夹（推荐）</span></div></label>
-        <label class="mode"><input type="radio" name="saveMode" value="uri" /><div><strong>obsidian:// 协议</strong><span>调起 Obsidian 桌面端创建笔记（需安装 Obsidian，与官方 Web Clipper 一致）</span></div></label>
+        <label class="mode"><input type="radio" name="saveMode" value="fs" /><div><strong>直接写入目录</strong><span>用 File System Access API 把 .md 与附件直接写入你选择的 Obsidian 仓库文件夹（推荐）</span></div></label>
+        <label class="mode"><input type="radio" name="saveMode" value="uri" /><div><strong>obsidian:// 协议</strong><span>调起 Obsidian 桌面端创建笔记（与官方 Web Clipper 一致）</span></div></label>
         <label class="mode"><input type="radio" name="saveMode" value="download" /><div><strong>下载文件</strong><span>下载 .md 到浏览器下载目录，再手动放入仓库（兜底方案）</span></div></label>
       </div>
-
       <div id="fsBox" class="subbox">
         <button id="pickVault" class="btn">选择 Obsidian 仓库目录</button>
         <span id="vaultName" class="vault">未连接</span>
@@ -51,14 +50,6 @@
         <label class="lbl">Obsidian 仓库名称（vault name）</label>
         <input id="vaultInput" class="field" placeholder="例如 MyVault" />
       </div>
-    </section>
-
-    <section class="panel">
-      <h2>笔记位置与命名</h2>
-      <label class="lbl">保存到文件夹（支持变量，/ 分隔层级）</label>
-      <input id="folder" class="field" placeholder="Feishu/{{date}}" />
-      <label class="lbl">文件名模板</label>
-      <input id="filenameTemplate" class="field" placeholder="{{title}}" />
       <div class="row">
         <label class="chk"><input type="checkbox" id="downloadImages" /> 下载图片到附件文件夹</label>
         <input id="attachmentsFolder" class="field small" placeholder="attachments" />
@@ -72,20 +63,75 @@
     </section>
 
     <section class="panel">
-      <h2>属性 (Frontmatter)</h2>
-      <label class="chk"><input type="checkbox" id="addFrontmatter" /> 在笔记顶部生成 YAML frontmatter</label>
-      <div id="props" class="props"></div>
-      <button id="addProp" class="btn ghost">+ 添加属性</button>
+      <h2>模板管理 <span class="sub" style="font-weight:400">（按 URL 触发器自动选择，可建多个）</span></h2>
+      <div class="row" style="margin-top:0">
+        <select id="tplSelect" class="field" style="flex:1"></select>
+        <button id="addTpl" class="btn ghost">+ 新建</button>
+        <button id="dupTpl" class="btn ghost">复制</button>
+        <button id="delTpl" class="btn ghost">删除</button>
+      </div>
+
+      <div id="tplEditor">
+        <label class="lbl">模板名称</label>
+        <input id="tplName" class="field" placeholder="例如：技术文章 / 会议纪要" />
+
+        <label class="lbl">适用页面</label>
+        <select id="tplAppliesTo" class="field">
+          <option value="any">通用（网页 + 飞书）</option>
+          <option value="web">仅网页</option>
+          <option value="feishu">仅飞书文档</option>
+        </select>
+
+        <label class="lbl">触发器（每行一个；<code>/正则/</code> 或 URL 前缀/包含；留空=默认兜底）</label>
+        <textarea id="tplTriggers" class="field area" rows="2" placeholder="https://xxx.feishu.cn/wiki/&#10;/\/docx\//"></textarea>
+
+        <label class="lbl">保存到文件夹（支持变量与过滤器，/ 分隔层级）</label>
+        <input id="tplFolder" class="field" placeholder="Feishu/{{date}}" />
+
+        <label class="lbl">文件名模板</label>
+        <input id="tplFilename" class="field" placeholder="{{title|safe_name}}" />
+
+        <label class="chk"><input type="checkbox" id="tplFrontmatter" /> 生成 YAML frontmatter 属性</label>
+        <div id="props" class="props"></div>
+        <button id="addProp" class="btn ghost">+ 添加属性</button>
+
+        <label class="lbl">正文模板（用 <code>{{content}}</code> 表示转换后的 Markdown 正文）</label>
+        <textarea id="tplBody" class="field area" rows="4">{{content}}</textarea>
+
+        <label class="lbl">解释器上下文（可选，作为 AI 处理时的附加说明）</label>
+        <input id="tplContext" class="field" placeholder="例如：用中文总结要点，提取关键结论" />
+      </div>
+
       <details class="hint">
-        <summary>可用变量</summary>
-        <code>{{title}} {{url}} {{author}} {{date}} {{datetime}} {{time}} {{docId}} {{docType}} {{breadcrumb}} {{domain}}</code>
+        <summary>可用变量与过滤器</summary>
+        <code>变量：{{title}} {{url}} {{author}} {{description}} {{date}} {{datetime}} {{time}} {{today}} {{docId}} {{docType}} {{revision}} {{domain}} {{wordCount}} {{imageCount}} {{blockCount}} {{content}}
+过滤器：upper lower title capitalize camel pascal snake kebab uncamel | trim slice:0:80 truncate:80 replace:"a":"b" split:"," default:"-" length | strip_md strip_tags strip_attr unescape safe_name | round:2 number_format | date:"YYYY-MM-DD" date_modify:"+1 day" | first last nth:0 join:", " map:"- ${value}" list list:numbered list:task table | blockquote callout:warning wikilink link image footnote | stringify json template:"${key}"
+AI 提示变量：{{"用一句话总结这篇文档"}}（需开启下方 Interpreter）</code>
       </details>
+
+      <div class="row">
+        <button id="exportTpl" class="btn ghost">导出全部模板 (JSON)</button>
+        <button id="importTpl" class="btn ghost">导入模板 (JSON)</button>
+        <input id="importFile" type="file" accept="application/json,.json" class="hidden" />
+      </div>
     </section>
 
     <section class="panel">
-      <h2>正文模板</h2>
-      <label class="lbl">使用 <code>{{content}}</code> 表示转换后的 Markdown 正文</label>
-      <textarea id="bodyTemplate" class="field area" rows="4">{{content}}</textarea>
+      <h2>Interpreter（AI 解释器）<span class="sub" style="font-weight:400">— 解析 <code>{{"提示词"}}</code> 提示变量</span></h2>
+      <label class="chk"><input type="checkbox" id="intEnabled" /> 启用 AI 解释器（OpenAI 兼容接口）</label>
+      <div id="intBox">
+        <label class="lbl">API Base URL</label>
+        <input id="intBaseUrl" class="field" placeholder="https://api.openai.com/v1" />
+        <label class="lbl">API Key</label>
+        <input id="intApiKey" class="field" type="password" placeholder="sk-..." />
+        <label class="lbl">模型</label>
+        <input id="intModel" class="field" placeholder="gpt-4o-mini" />
+        <div class="row">
+          <label class="chk"><input type="checkbox" id="intAutoRun" /> 剪藏时自动运行提示变量</label>
+          <button id="grantHost" class="btn ghost">授权 AI 接口域名访问</button>
+        </div>
+        <p class="sub" style="margin-top:8px">提示：自定义接口域名需点上方按钮授权一次（浏览器要求），否则后台无法发起请求。</p>
+      </div>
     </section>
 
     <footer class="ft">
