@@ -20,6 +20,8 @@
 | 存入 Obsidian | ① **直接写入目录**（File System Access）② `obsidian://` 协议 ③ 下载兜底 |
 | 隐私本地化 | 转换与落盘全程在浏览器内完成，仅向飞书官方 OpenAPI 取数 |
 | 图片处理 | 通过 `drive/v1/medias/{token}/download` 拉取图片到附件文件夹，并在正文以 **Obsidian Wiki 链接 `![[name.png]]`** 内嵌（最稳，跨子目录可渲染） |
+| 画板/图表转图片 | **画板（含新版流程图/时序图/UML，block_type 43）** 经 `board/v1/whiteboards/{token}/download_as_image` 导出为 PNG 并内嵌（需 `board:whiteboard:node:read`）；旧版 diagram(21)/电子表格(30)/多维表格(18)/ISV(28)/小组件(40) 无可导出 token，保留占位提示并计入「不可转换」统计 |
+| 完整性 | 递归遍历全部嵌套块（表格/分栏/引用容器/**同步块 49·50**/议程 44-47），分页 `page_size=500` 拉全；不支持转换的块会在「自检」与抓取结果中列出，避免静默丢内容 |
 
 ### 为什么用 OpenAPI 而不是 DOM 抓取
 - **全文完整**：`listAllBlocks` 自动分页（`page_size=500`）拉取所有区块，不受虚拟滚动 / 可视区渲染限制。
@@ -36,7 +38,16 @@ OpenAPI 需要授权。打开扩展**设置页**，二选一填写：
 1. **应用凭证（推荐，自建应用）**：填 `App ID` + `App Secret`，扩展后台自动换取 `tenant_access_token` 并缓存到期前复用。
 2. **直接令牌**：填 `tenant_access_token` 或 `user_access_token`（适合临时/调试）。
 
-> 需在[飞书开放平台](https://open.feishu.cn/)创建企业自建应用，开通文档权限（如 `docx:document:readonly`、`drive:drive:readonly`、`wiki:wiki:readonly`），并将应用发布给目标文档可见。`Base URL` 默认 `https://open.feishu.cn`，Lark 国际版可改为 `https://open.larksuite.com`。
+> 需在[飞书开放平台](https://open.feishu.cn/)创建企业自建应用，开通以下权限并**发布版本**、且让应用对目标文档可见：
+>
+> | 用途 | 权限（scope） | 名称 |
+> | --- | --- | --- |
+> | 读文档信息 / 全部区块 | `docx:document:readonly` | 查看新版文档 |
+> | 解析知识库链接 | `wiki:wiki:readonly` | 查看知识库 |
+> | 下载内嵌图片/附件 | `docs:document.media:download`（或 `drive:drive` / `drive:drive:readonly`） | 下载云文档中的图片和附件 |
+> | 导出画板/时序图为图片 | `board:whiteboard:node:read` | 查看画板节点 |
+>
+> `Base URL` 默认 `https://open.feishu.cn`，Lark 国际版改为 `https://open.larksuite.com`。**遇到任何问题，先点弹窗里的「自检」按钮**——它会逐项验证「读文档 / 列块 / 下图片 / 导画板」，并指出失败环节缺哪个权限。
 
 ---
 
@@ -88,12 +99,12 @@ feishu-obsidian-clipper/
 │   ├── popup/                         # Web Clipper 风格弹窗（预览 / 属性 / 保存）
 │   ├── options/                       # 设置页（OpenAPI 鉴权 / 模板 / frontmatter / 保存方式）
 │   └── lib/
-│       ├── feishu-api.js             # 飞书 OpenAPI 客户端：鉴权 / 分页 / wiki 解析 / 媒体下载
+│       ├── feishu-api.js             # 飞书 OpenAPI 客户端：鉴权 / 分页 / wiki 解析 / 媒体下载 / 画板导出
 │       ├── blocks-to-md.js           # 核心：飞书区块 JSON → Markdown（无需 DOM）
 │       ├── vault.js                  # File System Access + IndexedDB 句柄 + 附件落盘(writeAttachments) + obsidian:// + 下载
 │       └── template.js               # 设置存储 + 模板/frontmatter 渲染
 ├── demo/                             # 在线演示页（内嵌真实转换引擎 blocks-to-md.js）
-└── test/                             # Node 单元测试（18/18 通过）
+└── test/                             # Node 单元测试（22/22 通过）
 ```
 
 **数据流**：`popup` 发 `clip` 消息 → 后台 `feishu-api` 用凭证换 token、按 `docId` 分页 `listAllBlocks` 取全文（wiki 链接先解析）→ `blocks-to-md` 把区块 JSON 转 Markdown、收集图片 token 并经 `downloadMedia` 拉取 → `popup` 套用模板/frontmatter → `vault` 写入 Obsidian 目录。
@@ -103,6 +114,7 @@ feishu-obsidian-clipper/
 - `GET /open-apis/docx/v1/documents/{id}/blocks` — 全部区块（分页 `page_size`/`page_token`）
 - `GET /open-apis/wiki/v2/spaces/get_node` — wiki 节点 → 真实 `obj_token`
 - `GET /open-apis/drive/v1/medias/{token}/download` — 图片/文件字节
+- `GET /open-apis/board/v1/whiteboards/{token}/download_as_image` — 画板/时序图导出为 PNG
 - `POST /open-apis/auth/v3/tenant_access_token/internal` — 应用凭证换 token
 
 ---
@@ -114,7 +126,21 @@ cd feishu-obsidian-clipper
 node test/run-test.js
 ```
 
-测试加载扩展中**真实的 `blocks-to-md.js`**，对覆盖全部区块类型的 Feishu 区块 JSON fixture 断言（标题/行内格式/嵌套列表/待办/引用容器/Callout/代码语言/分割线/图片内嵌(wikilink + markdown 两种格式)/表格/行内·块级公式/紧凑列表）。当前 **18/18 通过**，纯 Node 运行、无需 jsdom。
+测试加载扩展中**真实的 `blocks-to-md.js`**，对覆盖全部区块类型的 Feishu 区块 JSON fixture 断言（标题/行内格式/嵌套列表/待办/引用容器/Callout/代码语言/分割线/图片内嵌(wikilink + markdown 两种格式)/画板(block_type 43)导出图片/表格/行内·块级公式/紧凑列表/**同步块递归渲染**/**不可转换块统计**）。当前 **22/22 通过**，纯 Node 运行、无需 jsdom。
+
+---
+
+## 🩺 故障排查（先点弹窗「自检」）
+
+「自检」会用当前文档逐项验证 **凭证 → 识别链接 → 解析 wiki → 读文档 → 列块 → 下载样例图片 → 导出样例画板**，并标出失败环节。常见三类问题与对策：
+
+| 现象 | 根因 | 解决 |
+| --- | --- | --- |
+| **① 文档不完整** | 旧版 `doc` 文档（非 docx）不支持区块 API；或文档含大量电子表格/多维表格/思维笔记等不可转块 | 自检会显示「不可转换的块×N」；这些块只能在原文档查看，正文其余部分正常。**同步块/议程/分栏/表格已支持递归提取**，不再丢失 |
+| **② 图片没下载到目录** | (a) 应用缺「下载云文档中的图片和附件」(`docs:document.media:download`) 权限 → 403；(b) **文档在知识库(wiki)中**：wiki 权限隔离，仅授权文档给个人不够，机器人本身不是知识空间成员 → 403；(c) `obsidian://`/「下载」模式但未连接仓库目录 | (a) 开通权限并**创建版本并发布**；(b) 把**本应用(机器人)加为该知识空间成员**（知识库设置→成员）或文档协作者，**或在设置里改用 `user_access_token`（你能看到的文档即可下载，最省事）**；扩展会自动按 普通→docx→wiki 三种路由重试；(c) 改用「直接写入目录」模式并连接仓库目录 |
+| **③ 画板/时序图转图失败** | 应用缺 `board:whiteboard:node:read`（查看画板节点）权限，或应用对该画板无访问权限 | 开通该权限并发版；确认应用/用户对文档有读权限。新版流程图·时序图在飞书里是 **画板(43)**，本扩展会自动调画板导出接口 |
+
+> 关键：**应用权限改动后必须「创建版本并发布」才生效**；并确保应用被加入到文档/知识库的可见范围（或使用对文档有权限的 `user_access_token`）。
 
 ---
 

@@ -61,6 +61,7 @@ async function clip(url, options) {
   // resolve wiki -> real docx token
   var docId = parsed.token;
   var docType = parsed.type;
+  var wikiToken = parsed.type === 'wiki' ? parsed.token : '';
   if (parsed.type === 'wiki') {
     var node = await client.resolveWikiNode(parsed.token);
     if (node.obj_type && node.obj_type !== 'docx') {
@@ -77,14 +78,20 @@ async function clip(url, options) {
   var imageLinkStyle = (options && options.imageLinkStyle) || s.imageLinkStyle || 'wikilink';
   var conv = BlocksMD.blocksToMarkdown(items, { attachmentsFolder: attachmentsFolder, imageLinkStyle: imageLinkStyle });
 
-  // download images (and files) bytes if requested
+  // download images / boards bytes if requested
   var imagesOut = [];
+  var imageErrors = [];
   if (options && options.downloadImages && conv.images.length) {
     for (var i = 0; i < conv.images.length; i++) {
+      var asset = conv.images[i];
       try {
-        var media = await client.downloadMedia(conv.images[i].token);
-        imagesOut.push({ name: conv.images[i].name, base64: media.base64, contentType: media.contentType });
-      } catch (e) { /* skip a failed image */ }
+        var media = asset.kind === 'board'
+          ? await client.downloadBoardImage(asset.token)
+          : await client.downloadMedia(asset.token, { routeToken: docId, wikiToken: wikiToken });
+        imagesOut.push({ name: asset.name, base64: media.base64, contentType: media.contentType });
+      } catch (e) {
+        imageErrors.push((asset.kind === 'board' ? '画板 ' : '图片 ') + asset.name + '：' + String(e && e.message || e));
+      }
     }
   }
 
@@ -101,7 +108,67 @@ async function clip(url, options) {
   };
 
   return { meta: meta, markdown: conv.markdown, images: imagesOut,
-    imageCount: conv.images.length, fileCount: conv.files.length, blockCount: items.length };
+    imageCount: conv.images.length, imageOkCount: imagesOut.length,
+    imageErrors: imageErrors, downloadImages: !!(options && options.downloadImages),
+    unsupported: conv.unsupported || {},
+    fileCount: conv.files.length, blockCount: items.length };
+}
+
+/* --------------------------- self-diagnostic --------------------------- */
+// 逐步验证「读文档 / 列块 / 下图片 / 导画板」四个环节，定位是权限还是代码问题。
+async function diagnose(url) {
+  var steps = [];
+  function add(name, ok, msg) { steps.push({ name: name, ok: ok, msg: msg || '' }); }
+
+  var s = await getSettings();
+  var cfg = buildApiCfg(s);
+  if (cfg.authMode === 'token' && !cfg.accessToken) { add('凭证配置', false, '未配置访问令牌'); return { steps: steps }; }
+  if (cfg.authMode === 'app' && (!cfg.appId || !cfg.appSecret)) { add('凭证配置', false, '未配置 App ID / App Secret'); return { steps: steps }; }
+  add('凭证配置', true, cfg.authMode === 'app' ? '自建应用凭证' : '访问令牌');
+
+  var parsed = FeishuAPI.parseDocUrl(url);
+  if (!parsed) { add('识别文档链接', false, '当前页面不是飞书 docx/wiki/doc 链接'); return { steps: steps }; }
+  add('识别文档链接', true, parsed.type + ' · ' + parsed.token);
+
+  var client = FeishuAPI.api(cfg);
+  var docId = parsed.token;
+  var wikiToken = parsed.type === 'wiki' ? parsed.token : '';
+  if (parsed.type === 'wiki') {
+    try {
+      var node = await client.resolveWikiNode(parsed.token);
+      docId = node.obj_token || parsed.token;
+      add('解析知识库节点', true, '类型 ' + (node.obj_type || '?'));
+      if (node.obj_type && node.obj_type !== 'docx') add('文档类型', false, '该 wiki 节点为 ' + node.obj_type + '，仅支持 docx');
+    } catch (e) { add('解析知识库节点', false, String(e && e.message || e)); return { steps: steps }; }
+  }
+
+  try { var info = await client.getDocumentInfo(docId); add('读取文档信息', true, '《' + (info.title || 'untitled') + '》'); }
+  catch (e) { add('读取文档信息', false, String(e && e.message || e)); return { steps: steps }; }
+
+  var items = [];
+  try { items = await client.listAllBlocks(docId); add('列出全部块', true, items.length + ' 个块'); }
+  catch (e) { add('列出全部块', false, String(e && e.message || e)); return { steps: steps }; }
+
+  var conv = BlocksMD.blocksToMarkdown(items, {});
+  var firstMedia = conv.images.find(function (a) { return a.kind === 'media'; });
+  var firstBoard = conv.images.find(function (a) { return a.kind === 'board'; });
+
+  if (firstMedia) {
+    try { await client.downloadMedia(firstMedia.token, { routeToken: docId, wikiToken: wikiToken }); add('下载图片（样例）', true, '成功'); }
+    catch (e) { add('下载图片（样例）', false, String(e && e.message || e)); }
+  } else { add('下载图片（样例）', true, '文档无内嵌图片'); }
+
+  if (firstBoard) {
+    try { await client.downloadBoardImage(firstBoard.token); add('导出画板/时序图（样例）', true, '成功'); }
+    catch (e) { add('导出画板/时序图（样例）', false, String(e && e.message || e)); }
+  } else { add('导出画板/时序图（样例）', true, '文档无画板'); }
+
+  var un = conv.unsupported || {};
+  var unKeys = Object.keys(un);
+  if (unKeys.length) add('不可转换的块', false, unKeys.map(function (k) { return k + '×' + un[k]; }).join('、') + '（仅能在原文档查看）');
+  else add('不可转换的块', true, '无');
+
+  return { steps: steps, docId: docId, blockCount: items.length };
 }
 
 chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
@@ -112,6 +179,12 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
   }
   if (msg.action === 'clip') {
     clip(msg.url, msg.options)
+      .then(function (data) { sendResponse({ ok: true, data: data }); })
+      .catch(function (err) { sendResponse({ ok: false, error: String(err && err.message || err) }); });
+    return true; // async
+  }
+  if (msg.action === 'diagnose') {
+    diagnose(msg.url)
       .then(function (data) { sendResponse({ ok: true, data: data }); })
       .catch(function (err) { sendResponse({ ok: false, error: String(err && err.message || err) }); });
     return true; // async

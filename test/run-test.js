@@ -9,7 +9,7 @@ const tr = (content, style) => ({ text_run: { content, text_element_style: style
 
 // A faithful subset of a real /blocks response (flat list, tree via children[]).
 const items = [
-  { block_id: 'page', block_type: 1, children: ['h1', 'p1', 'p2', 'h2', 'b1', 'b2', 'b3', 'o1', 'o2', 't1', 't2', 'qc', 'cal', 'code', 'div', 'img', 'tbl', 'eq'] },
+  { block_id: 'page', block_type: 1, children: ['h1', 'p1', 'p2', 'h2', 'b1', 'b2', 'b3', 'o1', 'o2', 't1', 't2', 'qc', 'cal', 'code', 'div', 'img', 'board', 'tbl', 'eq', 'sync', 'sheet'] },
 
   { block_id: 'h1', parent_id: 'page', block_type: 3, heading1: { elements: [tr('飞书剪藏测试文档')] } },
 
@@ -47,16 +47,25 @@ const items = [
 
   { block_id: 'img', parent_id: 'page', block_type: 27, image: { token: 'boxcnIMGTOKEN1234567', width: 800, height: 600 } },
 
+  { block_id: 'board', parent_id: 'page', block_type: 43, board: { token: 'WBxyBOARDTOKEN98765', align: 1 } },
+
   { block_id: 'tbl', parent_id: 'page', block_type: 31, table: { property: { row_size: 2, column_size: 2 }, cells: ['c00', 'c01', 'c10', 'c11'] } },
   { block_id: 'c00', parent_id: 'tbl', block_type: 32, children: ['c00t'] }, { block_id: 'c00t', parent_id: 'c00', block_type: 2, text: { elements: [tr('名称')] } },
   { block_id: 'c01', parent_id: 'tbl', block_type: 32, children: ['c01t'] }, { block_id: 'c01t', parent_id: 'c01', block_type: 2, text: { elements: [tr('说明')] } },
   { block_id: 'c10', parent_id: 'tbl', block_type: 32, children: ['c10t'] }, { block_id: 'c10t', parent_id: 'c10', block_type: 2, text: { elements: [tr('标题')] } },
   { block_id: 'c11', parent_id: 'tbl', block_type: 32, children: ['c11t'] }, { block_id: 'c11t', parent_id: 'c11', block_type: 2, text: { elements: [tr('文档标题')] } },
 
-  { block_id: 'eq', parent_id: 'page', block_type: 2, text: { elements: [{ equation: { content: '\\sum_{i=1}^n i' } }] } }
+  { block_id: 'eq', parent_id: 'page', block_type: 2, text: { elements: [{ equation: { content: '\\sum_{i=1}^n i' } }] } },
+
+  // 同步块（source 49）：内容内联在 children 中，必须被递归渲染（避免正文缺失）
+  { block_id: 'sync', parent_id: 'page', block_type: 49, children: ['synct'] },
+  { block_id: 'synct', parent_id: 'sync', block_type: 2, text: { elements: [tr('同步块里的正文。')] } },
+
+  // 电子表格块（30）：无法转 MD，应记入 unsupported 并保留占位
+  { block_id: 'sheet', parent_id: 'page', block_type: 30, sheet: { token: 'shtSHEETTOKEN' } }
 ];
 
-const { markdown, images } = blocksToMarkdown(items, { attachmentsFolder: 'attachments' });
+const { markdown, images, unsupported } = blocksToMarkdown(items, { attachmentsFolder: 'attachments' });
 const md2 = blocksToMarkdown(items, { attachmentsFolder: 'attachments', imageLinkStyle: 'markdown' }).markdown;
 
 console.log('\n================ GENERATED MARKDOWN ================\n');
@@ -79,12 +88,16 @@ check('quote container', markdown.includes('> 这是一段引用。'));
 check('callout', markdown.includes('> [!note] :warning:') && markdown.includes('> 注意'));
 check('code go fence + content', markdown.includes('```go') && markdown.includes('return "hello"'));
 check('divider', /^---$/m.test(markdown));
-check('image default = Obsidian wikilink embed', markdown.includes('![[image-01-IMTOKEN1.png]]') || /!\[\[image-01-[0-9A-Za-z]+\.png\]\]/.test(markdown));
+check('image default = Obsidian wikilink embed', /!\[\[image-01-[0-9A-Za-z]+\.png\]\]/.test(markdown));
 check('image markdown style = relative path', md2.includes('![') && md2.includes('](attachments/image-01'));
-check('image token collected', images.length === 1 && images[0].token === 'boxcnIMGTOKEN1234567');
+check('board(画板/时序图) embedded as image wikilink', /!\[\[board-02-[0-9A-Za-z]+\.png\]\]/.test(markdown));
+check('assets collected w/ kind', images.length === 2 && images[0].kind === 'media' && images[0].token === 'boxcnIMGTOKEN1234567' && images[1].kind === 'board' && images[1].token === 'WBxyBOARDTOKEN98765');
 check('table header + separator', markdown.includes('| 名称 | 说明 |') && markdown.includes('| --- | --- |') && markdown.includes('| 标题 | 文档标题 |'));
 check('block equation as $...$', markdown.includes('$\\sum_{i=1}^n i$'));
 check('tight list', /- 第一项 \*\*重点\*\*\n {2}- 嵌套子项/.test(markdown));
+check('synced block content rendered (no body loss)', markdown.includes('同步块里的正文。'));
+check('unsupported block tracked (电子表格)', unsupported && unsupported['电子表格'] === 1);
+check('unsupported placeholder kept', markdown.includes('此处为飞书电子表格内容'));
 
 console.log(`\nResult: ${pass} passed, ${fail} failed.`);
 process.exit(fail ? 1 : 0);

@@ -20,7 +20,9 @@
     BITABLE: 18, CALLOUT: 19, CHAT_CARD: 20, DIAGRAM: 21, DIVIDER: 22,
     FILE: 23, GRID: 24, GRID_COLUMN: 25, IFRAME: 26, IMAGE: 27, ISV: 28,
     MINDNOTE: 29, SHEET: 30, TABLE: 31, TABLE_CELL: 32, VIEW: 33,
-    QUOTE_CONTAINER: 34, TASK: 35
+    QUOTE_CONTAINER: 34, TASK: 35, OKR: 36, ADD_ONS: 40, BOARD: 43,
+    AGENDA: 44, AGENDA_ITEM: 45, AGENDA_ITEM_TITLE: 46, AGENDA_ITEM_CONTENT: 47,
+    LINK_PREVIEW: 48, SOURCE_SYNCED: 49, REFERENCE_SYNCED: 50
   };
   var HEADING_FIELD = {
     3: 'heading1', 4: 'heading2', 5: 'heading3', 6: 'heading4', 7: 'heading5',
@@ -88,6 +90,7 @@
       map: map,
       images: [],      // { token, name }
       files: [],       // { token, name }
+      unsupported: {}, // { typeName: count } — blocks that can't be fully converted (for diagnostics)
       onImage: opts.onImage,
       attachmentsFolder: (opts.attachmentsFolder || 'attachments').replace(/\/+$/, ''),
       // 'wikilink' -> ![[name.png]] (Obsidian resolves by filename across the vault,
@@ -107,7 +110,7 @@
 
     var blocks = renderChildren(rootIds, 0, ctx);
     var md = mergeAndClean(blocks);
-    return { markdown: md, images: ctx.images, files: ctx.files };
+    return { markdown: md, images: ctx.images, files: ctx.files, unsupported: ctx.unsupported };
   }
 
   function renderChildren(ids, indent, ctx) {
@@ -181,9 +184,18 @@
       case T.IMAGE: {
         var itok = b.image && b.image.token;
         if (!itok) return '';
-        var iname = imgName(itok, ctx.images.length);
-        ctx.images.push({ token: itok, name: iname });
+        var iname = imgName('image', itok, ctx.images.length);
+        ctx.images.push({ token: itok, name: iname, kind: 'media' });
         return imageEmbed(iname, ctx);
+      }
+
+      // 画板 / 新版流程图·时序图·UML：均为 board 块，可经 board API 导出为图片
+      case T.BOARD: {
+        var btok = b.board && b.board.token;
+        if (!btok) return '> [!info] 此处为飞书画板内容，请在原文档中查看。';
+        var bname = imgName('board', btok, ctx.images.length);
+        ctx.images.push({ token: btok, name: bname, kind: 'board' });
+        return imageEmbed(bname, ctx);
       }
 
       case T.FILE: {
@@ -206,8 +218,23 @@
       case T.TABLE_CELL:
         return renderChildren(children, indent, ctx).join('\n\n');
 
+      // 同步块（source 49 / reference 50）：内容内联在 children 中，递归渲染，避免正文缺失
+      case T.SOURCE_SYNCED:
+      case T.REFERENCE_SYNCED:
+        return children.length ? renderChildren(children, indent, ctx).join('\n\n') : '';
+      // 议程（44-47）：递归渲染其子块
+      case T.AGENDA:
+      case T.AGENDA_ITEM:
+      case T.AGENDA_ITEM_TITLE:
+      case T.AGENDA_ITEM_CONTENT:
+        return children.length ? renderChildren(children, indent, ctx).join('\n\n') : '';
+
       case T.CHAT_CARD:
         return '';
+      case T.LINK_PREVIEW: {
+        var lpurl = b.link_preview && b.link_preview.url;
+        return lpurl ? '[🔗 ' + decode(lpurl) + '](' + decode(lpurl) + ')' : '';
+      }
       case T.IFRAME: {
         var url = b.iframe && b.iframe.component && b.iframe.component.url;
         return url ? '[🔗 嵌入内容](' + decode(url) + ')' : '';
@@ -217,7 +244,10 @@
       case T.SHEET:
       case T.BITABLE:
       case T.VIEW:
-        return '> [!info] 此处为飞书' + typeName(t) + '内容，请在原文档中查看。';
+      case T.ISV:
+      case T.ADD_ONS:
+        markUnsupported(ctx, t);
+        return '> [!info] 此处为飞书' + typeName(t) + '内容，无法转为 Markdown，请在原文档中查看。';
 
       default: {
         // unknown block: try to render any *.elements found, else its children
@@ -282,8 +312,8 @@
     return text.split('\n').map(function (l) { return prefix + l; }).join('\n');
   }
 
-  function imgName(token, i) {
-    return 'image-' + String(i + 1).padStart(2, '0') + '-' + String(token).slice(-8) + '.png';
+  function imgName(prefix, token, i) {
+    return (prefix || 'image') + '-' + String(i + 1).padStart(2, '0') + '-' + String(token).slice(-8) + '.png';
   }
 
   // Build the image embed in the chosen style.
@@ -300,7 +330,15 @@
   }
 
   function typeName(t) {
-    return ({ 21: '流程图/UML', 29: '思维笔记', 30: '电子表格', 18: '多维表格', 33: '内嵌视图' })[t] || '块';
+    return ({
+      21: '流程图/UML', 29: '思维笔记', 30: '电子表格', 18: '多维表格',
+      33: '内嵌视图', 28: '小组件(ISV)', 40: '文档小组件'
+    })[t] || '块';
+  }
+
+  function markUnsupported(ctx, t) {
+    var n = typeName(t);
+    ctx.unsupported[n] = (ctx.unsupported[n] || 0) + 1;
   }
 
   // join blocks, keep tight lists, squeeze >2 blank lines

@@ -13,7 +13,7 @@ const el = {
   filename: $('filename'), folder: $('folder'), tags: $('tags'), dlImages: $('dlImages'),
   preview: $('preview'), blockCount: $('blockCount'),
   progress: $('progress'), progressBar: $('progressBar'), progressText: $('progressText'),
-  clipBtn: $('clipBtn'), saveBtn: $('saveBtn'), copyBtn: $('copyBtn'),
+  clipBtn: $('clipBtn'), saveBtn: $('saveBtn'), copyBtn: $('copyBtn'), diagBtn: $('diagBtn'),
   openSettings: $('openSettings'), toast: $('toast')
 };
 
@@ -40,6 +40,7 @@ function bindEvents() {
   el.clipBtn.onclick = onClip;
   el.saveBtn.onclick = onSave;
   el.copyBtn.onclick = onCopy;
+  el.diagBtn.onclick = onDiagnose;
   document.querySelectorAll('input[name="saveMode"]').forEach((r) => {
     r.onchange = () => { setMode(r.value); persistPartial(); };
   });
@@ -103,11 +104,21 @@ async function onClip() {
     if (!res || !res.ok) throw new Error(res ? res.error : '获取失败');
     clipResult = res.data;
     renderPreview();
-    setProgress(100, `完成：${clipResult.blockCount} 个块 · ${clipResult.imageCount} 图`);
+    const okN = clipResult.imageOkCount || 0, totalN = clipResult.imageCount || 0;
+    setProgress(100, `完成：${clipResult.blockCount} 块 · 图片 ${okN}/${totalN}`);
     el.saveBtn.classList.remove('hidden');
     el.copyBtn.classList.remove('hidden');
     el.clipBtn.textContent = '重新获取';
-    toast('已通过 OpenAPI 获取文档，可预览后保存', 'ok');
+    if (totalN && !clipResult.downloadImages) {
+      toast('已获取文档，但「下载图片」未开启——附件不会写入，请在设置/弹窗勾选后重新获取', 'err');
+    } else if (clipResult.imageErrors && clipResult.imageErrors.length) {
+      toast(`有 ${clipResult.imageErrors.length} 张图未下载：${clipResult.imageErrors[0]}`, 'err');
+      console.warn('[飞书剪藏] 图片下载失败明细：\n' + clipResult.imageErrors.join('\n'));
+    } else {
+      toast(`已获取文档（图片 ${okN}/${totalN}）${unsupportedSummary(clipResult.unsupported)}，可预览后保存`, 'ok');
+    }
+    const uns = unsupportedSummary(clipResult.unsupported);
+    if (uns) console.warn('[飞书剪藏] 注意：以下块无法转为 Markdown' + uns);
   } catch (e) {
     toast('获取失败：' + (e.message || e), 'err');
     setProgress(0, '');
@@ -156,7 +167,12 @@ async function onSave() {
         handle: vaultHandle, folder: note.folder, filename: note.filename,
         content: note.content, overwrite: s.overwrite, images: imageBlobs, attachmentsFolder: s.attachmentsFolder
       });
-      toast(`✅ 已保存到 ${vaultHandle.name}/${r.path}` + (r.images ? `（含 ${r.images} 图）` : ''), 'ok');
+      const attPath = (note.folder ? note.folder + '/' : '') + s.attachmentsFolder + '/';
+      if (clipResult.imageCount && !imageBlobs.length) {
+        toast(`⚠️ 笔记已存到 ${vaultHandle.name}/${r.path}，但文档有 ${clipResult.imageCount} 张图却没下载到字节（多为画板权限/令牌问题），附件未写入。详见「重新获取」后的提示`, 'err');
+      } else {
+        toast(`✅ 已保存到 ${vaultHandle.name}/${r.path}` + (r.images ? `（${r.images} 图写入 ${attPath}）` : ''), 'ok');
+      }
     } else if (s.saveMode === 'uri') {
       const vault = el.vaultInput.value.trim();
       if (!vault) throw new Error('请填写 Obsidian 仓库名称');
@@ -183,6 +199,36 @@ async function onCopy() {
   const note = buildNote(currentSettings(), clipResult.meta, clipResult.markdown);
   await navigator.clipboard.writeText(note.content);
   toast('已复制 Markdown 到剪贴板', 'ok');
+}
+
+function unsupportedSummary(un) {
+  const keys = un ? Object.keys(un) : [];
+  if (!keys.length) return '';
+  return '（' + keys.map((k) => `${k}×${un[k]}`).join('、') + ' 无法转 MD）';
+}
+
+/* self-diagnostic: pinpoint whether a problem is permission/scope or content */
+async function onDiagnose() {
+  if (!activeTab || !/^https?:/.test(activeTab.url || '')) { toast('请在飞书文档页面使用', 'err'); return; }
+  el.diagBtn.disabled = true;
+  el.preview.textContent = '正在自检（读文档 / 列块 / 下图片 / 导画板）…';
+  try {
+    const res = await chrome.runtime.sendMessage({ action: 'diagnose', url: activeTab.url });
+    if (!res || !res.ok) throw new Error(res ? res.error : '自检失败');
+    const lines = (res.data.steps || []).map((s) => `${s.ok ? '✅' : '❌'} ${s.name}${s.msg ? '：' + s.msg : ''}`);
+    const fails = (res.data.steps || []).filter((s) => !s.ok);
+    el.preview.textContent =
+      '【自检结果】\n' + lines.join('\n') +
+      (fails.length
+        ? '\n\n→ 多数失败为「应用权限未开通」或「应用对该文档无访问权限」。请到飞书开放平台为自建应用补齐对应权限并发布版本后重试。'
+        : '\n\n→ 全部通过，可正常剪藏。');
+    toast(fails.length ? `自检发现 ${fails.length} 项问题，详见预览` : '自检全部通过', fails.length ? 'err' : 'ok');
+  } catch (e) {
+    el.preview.textContent = '自检失败：' + (e.message || e);
+    toast('自检失败：' + (e.message || e), 'err');
+  } finally {
+    el.diagBtn.disabled = false;
+  }
 }
 
 let toastTimer;

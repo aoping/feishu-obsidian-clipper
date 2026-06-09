@@ -20,7 +20,7 @@
     BITABLE: 18, CALLOUT: 19, CHAT_CARD: 20, DIAGRAM: 21, DIVIDER: 22,
     FILE: 23, GRID: 24, GRID_COLUMN: 25, IFRAME: 26, IMAGE: 27, ISV: 28,
     MINDNOTE: 29, SHEET: 30, TABLE: 31, TABLE_CELL: 32, VIEW: 33,
-    QUOTE_CONTAINER: 34, TASK: 35
+    QUOTE_CONTAINER: 34, TASK: 35, ADD_ONS: 40, BOARD: 43
   };
   var HEADING_FIELD = {
     3: 'heading1', 4: 'heading2', 5: 'heading3', 6: 'heading4', 7: 'heading5',
@@ -181,9 +181,18 @@
       case T.IMAGE: {
         var itok = b.image && b.image.token;
         if (!itok) return '';
-        var iname = imgName(itok, ctx.images.length);
-        ctx.images.push({ token: itok, name: iname });
+        var iname = imgName('image', itok, ctx.images.length);
+        ctx.images.push({ token: itok, name: iname, kind: 'media' });
         return imageEmbed(iname, ctx);
+      }
+
+      // 画板 / 新版流程图·时序图·UML：均为 board 块，可经 board API 导出为图片
+      case T.BOARD: {
+        var btok = b.board && b.board.token;
+        if (!btok) return '> [!info] 此处为飞书画板内容，请在原文档中查看。';
+        var bname = imgName('board', btok, ctx.images.length);
+        ctx.images.push({ token: btok, name: bname, kind: 'board' });
+        return imageEmbed(bname, ctx);
       }
 
       case T.FILE: {
@@ -282,8 +291,8 @@
     return text.split('\n').map(function (l) { return prefix + l; }).join('\n');
   }
 
-  function imgName(token, i) {
-    return 'image-' + String(i + 1).padStart(2, '0') + '-' + String(token).slice(-8) + '.png';
+  function imgName(prefix, token, i) {
+    return (prefix || 'image') + '-' + String(i + 1).padStart(2, '0') + '-' + String(token).slice(-8) + '.png';
   }
 
   // Build the image embed in the chosen style.
